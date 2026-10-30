@@ -1,0 +1,11 @@
+# Python
+__pycache__/
+*.pyc
+
+# Secrets and local data
+.env
+db.sqlite3
+
+# Frontend
+node_modules/
+dist/

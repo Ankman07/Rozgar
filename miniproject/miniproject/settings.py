@@ -10,22 +10,46 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.1/ref/settings/
 """
 
+import os
 from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+def _load_env_file(path):
+    """Load KEY=VALUE lines from a .env file without overriding real environment variables."""
+    if not path.exists():
+        return
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if line and not line.startswith('#') and '=' in line:
+            key, _, value = line.partition('=')
+            os.environ.setdefault(key.strip(), value.strip().strip('"\''))
+
+
+def env(name, default=None):
+    value = os.environ.get(name, default)
+    if value is None:
+        raise ImproperlyConfigured(f'Set the {name} environment variable (see .env.example).')
+    return value
+
+
+_load_env_file(BASE_DIR / '.env')
 
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-hn5&f-d0s7u8^)p9%k9tew%1ka%43=2n+cj83cg!=#9*yyfur^'
+SECRET_KEY = env('DJANGO_SECRET_KEY')
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = env('DJANGO_DEBUG', 'False').lower() in ('1', 'true', 'yes')
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = [h for h in env('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',') if h]
 
 
 # Application definition
@@ -78,16 +102,15 @@ WSGI_APPLICATION = 'miniproject.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
-        'NAME': 'postgres',  # Replace with your Supabase DB name
-        'USER': 'postgres.sfsgxnwppltzlwyrdwjh',  # Replace with your Supabase DB user
-        'PASSWORD': 'AnkSupabase@2003',  # Replace with your Supabase DB password
-        'HOST': 'aws-0-ap-south-1.pooler.supabase.com',  # Use the database host from Supabase
-        'PORT': '6543',  # Default PostgreSQL port
+        'NAME': env('DB_NAME', 'postgres'),
+        'USER': env('DB_USER'),
+        'PASSWORD': env('DB_PASSWORD'),
+        'HOST': env('DB_HOST'),
+        'PORT': env('DB_PORT', '6543'),
     }
 }
-SUPABASE_URL = "https://sfsgxnwppltzlwyrdwjh.supabase.co"
-SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNmc2d4bndwcGx0emx3eXJkd2poIiwicm9sZSI6ImFub24iLCJpYXQiOjE3MzI0NTU1MzAsImV4cCI6MjA0ODAzMTUzMH0.XJ25MWYjoPEdEnlnlBCSMjhipGX-zfsytF5CnbySByg"
-
+SUPABASE_URL = env('SUPABASE_URL')
+SUPABASE_KEY = env('SUPABASE_KEY')
 
 
 # Password validation

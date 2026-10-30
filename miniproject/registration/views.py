@@ -1,96 +1,68 @@
-from django.http import HttpResponseNotAllowed
+import logging
+
+from django.http import JsonResponse
+from django.shortcuts import render
 from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_POST
+
 from registration.supabase_client import supabase
-from django.shortcuts import render, redirect
+
+logger = logging.getLogger(__name__)
+
+# Form field -> required? for each Supabase table. Spellings match the table columns.
+LABORER_FIELDS = {
+    'name': True,
+    'age': False,
+    'gender': False,
+    'contact': False,
+    'aadhaar': False,
+    'education': False,
+    'skill': True,
+    'current_location': True,
+    'language': False,
+}
+CONTRACTOR_FIELDS = {
+    'company_name': True,
+    'buisness_type': True,
+    'contact_details': True,
+    'pan': False,
+    'job_posting': False,
+    'operational_location': False,
+}
+
 
 def registration_portal(request):
-    """
-    Render the main registration portal page.
-    """
+    """Render the main registration portal page."""
     return render(request, 'registration_portal.html')
 
+
+def _register(request, table, fields):
+    """Validate the posted form against `fields` and insert it into the Supabase `table`."""
+    data = {name: request.POST.get(name, '').strip() for name in fields}
+    missing = [name for name, required in fields.items() if required and not data[name]]
+    if missing:
+        return JsonResponse({'error': f"Missing required fields: {', '.join(missing)}"}, status=400)
+
+    try:
+        # supabase-py raises on failure; reaching the next line means the row was inserted.
+        # Blank optional fields are stored as NULL (an empty string would fail for numeric columns like age).
+        supabase.from_(table).insert({name: value or None for name, value in data.items()}).execute()
+    except Exception:
+        logger.exception('Supabase insert into %s failed', table)
+        return JsonResponse({'error': 'Could not save your registration. Please try again.'}, status=502)
+
+    return JsonResponse({'message': 'Registered successfully.'}, status=201)
+
+
+# Exempt from CSRF because these are called cross-origin by the React frontend and
+# there is no session-based auth to protect yet. Revisit when login is implemented.
 @csrf_exempt
+@require_POST
 def register_laborer(request):
-    if request.method == 'POST':
-        try:
-            # Collect form data
-            name = request.POST.get('name')
-            age = request.POST.get('age')
-            gender = request.POST.get('gender')
-            contact = request.POST.get('aadhaar')
-            aadhaar = request.POST.get('aadhaar')
-            education = request.POST.get('education')
-            skill = request.POST.get('skill')
-            current_location = request.POST.get('current_location')
-            language = request.POST.get('language')
+    return _register(request, 'laborer', LABORER_FIELDS)
 
-            if not (name and skill and current_location):
-                return render(request, 'registration_portal.html', {
-                    "error": "All fields are required."
-                })
-
-            # Insert into Supabase table
-            response = supabase.from_('laborer').insert([{
-                'name': name,
-                'age': age,
-                'gender': gender,
-                'contact': contact,
-                'aadhaar': aadhaar,
-                'education': education,
-                'skill': skill,
-                'current_location': current_location,
-                'language': language
-            }]).execute()
-
-            if response.get('status_code') == 201:
-                return render(request, 'success.html', {"message": "Laborer registered successfully!"})
-            else:
-                error_message = response.get("data", {}).get("error", "An unexpected error occurred.")
-                return render(request, 'error.html', {"error": error_message})
-
-        except Exception as e:
-            return render(request, 'error.html', {"error": f"An error occurred: {str(e)}"})
-    else:
-        return HttpResponseNotAllowed(['POST'], "Only POST requests are allowed.")
 
 @csrf_exempt
+@require_POST
 def register_contractor(request):
-    """
-    Handle contractor registration via an HTML form.
-    """
-    if request.method == 'POST':
-        try:
-            # Get form data from request.POST
-            company_name = request.POST.get('company_name')
-            buisness_type = request.POST.get('buisness_type')
-            contact_details = request.POST.get('contact_details')
-            pan=request.POST.get('pan')
-            job_posting=request.POST.get('job_posting')
-            operational_location=request.POST.get('operational_location')
-
-            if not (company_name and buisness_type and contact_details):
-
-                return render(request, 'registration_portal.html', {
-                    "error": "All fields are required."
-                })
-
-            # Insert into Supabase table
-            response = supabase.from_('contractor').insert([{
-                "company_name": company_name,
-                "buisness_type": buisness_type,
-                "contact_details": contact_details,
-                "pan":pan,
-                "job_posting":job_posting,
-                "operational_location":operational_location,
-
-            }]).execute()
-
-            if response.get('status_code') == 201:
-                return render(request, 'success.html', {"message": "Laborer registered successfully!"})
-            else:
-                error_message = response.get("data", {}).get("error", "An unexpected error occurred.")
-                return render(request, 'error.html', {"error": error_message})
-        except Exception as e:
-            return render(request, 'error.html', {"error": f"An error occurred: {str(e)}"})
-    else:
-        return HttpResponseNotAllowed(['POST'], "Only POST requests are allowed.")
+    return _register(request, 'contractor', CONTRACTOR_FIELDS)
