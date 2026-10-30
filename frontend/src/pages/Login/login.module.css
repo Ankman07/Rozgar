@@ -1,0 +1,64 @@
+.container {
+  max-width: 400px;
+  width: 100%;
+  background-color: var(--card-background);
+  border-radius: 12px;
+  box-shadow: 0 10px 20px rgba(0, 0, 0, 0.1);
+  overflow: hidden;
+}
+
+.header {
+  background: linear-gradient(to right, #4a90e2, #5a6acf);
+  color: white;
+  padding: 2rem;
+  text-align: center;
+}
+
+.header h1 {
+  margin: 0;
+  font-size: 2rem;
+}
+
+.content {
+  padding: 2rem;
+}
+
+.tabs {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 2rem;
+}
+
+.tabButton {
+  background-color: transparent;
+  border: none;
+  padding: 0.75rem 1.5rem;
+  font-size: 1rem;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  border-bottom: 3px solid transparent;
+}
+
+.tabButton:hover {
+  background-color: rgba(74, 144, 226, 0.1);
+}
+
+.tabButton.active {
+  border-bottom: 3px solid var(--primary-color);
+  font-weight: bold;
+}
+
+.helpLinks {
+  margin-top: 1.5rem;
+  text-align: center;
+}
+
+.helpLinks a {
+  color: var(--primary-color);
+  text-decoration: none;
+  font-size: 0.9rem;
+}
+
+.helpLinks a:hover {
+  text-decoration: underline;
+}

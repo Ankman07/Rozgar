@@ -1,0 +1,76 @@
+.root {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  background-color: #fff;
+  padding: 15px;
+  border-radius: 10px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+}
+
+.user {
+  display: flex;
+  align-items: center;
+}
+
+.avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin-right: 10px;
+  border-radius: 50%;
+  background-color: #3498db;
+  color: #fff;
+  font-weight: 500;
+}
+
+.username {
+  font-weight: 500;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+}
+
+.bell {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  margin-left: 15px;
+  font-size: 1rem;
+}
+
+.switch {
+  margin-left: 15px;
+  padding: 8px 15px;
+  border: none;
+  border-radius: 5px;
+  background-color: #3498db;
+  color: #fff;
+  font-size: 1rem;
+  cursor: pointer;
+  transition: background-color 0.3s;
+}
+
+.switch:hover {
+  background-color: #2980b9;
+}
+
+@media (max-width: 768px) {
+  .root {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .actions {
+    margin-top: 10px;
+  }
+
+  .bell:first-child {
+    margin-left: 0;
+  }
+}

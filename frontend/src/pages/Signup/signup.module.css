@@ -1,0 +1,125 @@
+.container {
+  max-width: 800px;
+  width: 100%;
+  margin: 2rem;
+  background-color: var(--card-background);
+  border-radius: 12px;
+  box-shadow: 0 10px 20px rgba(0, 0, 0, 0.1);
+  overflow: hidden;
+}
+
+.header {
+  background: linear-gradient(to right, #4a90e2, #5a6acf);
+  color: white;
+  padding: 2rem;
+  text-align: center;
+}
+
+.header h1 {
+  margin: 0;
+  font-size: 2rem;
+}
+
+.header p {
+  margin: 0.5rem 0 0;
+  opacity: 0.8;
+}
+
+.content {
+  padding: 2rem;
+}
+
+.tabs {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 2rem;
+}
+
+.tabButton {
+  background-color: transparent;
+  border: none;
+  padding: 0.75rem 1.5rem;
+  font-size: 1rem;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  border-bottom: 3px solid transparent;
+}
+
+.tabButton:hover {
+  background-color: rgba(74, 144, 226, 0.1);
+}
+
+.tabButton.active {
+  border-bottom: 3px solid var(--primary-color);
+  font-weight: bold;
+}
+
+.progressBar {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 2rem;
+}
+
+.progressStep {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background-color: #e0e0e0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-weight: bold;
+  color: white;
+  position: relative;
+}
+
+.progressStep.active {
+  background-color: var(--primary-color);
+}
+
+.progressStep:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  width: calc(100% - 30px);
+  height: 3px;
+  background-color: #e0e0e0;
+  right: -50%;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: -1;
+}
+
+.progressStep.active:not(:last-child)::after {
+  background-color: var(--primary-color);
+}
+
+.section {
+  animation: fadeIn 0.5s ease;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
+.buttonGroup {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 2rem;
+}
+
+@media (max-width: 768px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,75 @@
+.root {
+  width: 250px;
+  flex-shrink: 0;
+  background-color: #2c3e50;
+  color: #ecf0f1;
+  padding: 20px;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  margin-bottom: 30px;
+}
+
+.logo h2 {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 500;
+}
+
+.logoMark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin-right: 10px;
+  border-radius: 8px;
+  background-color: #3498db;
+  font-weight: 700;
+  font-size: 1.25rem;
+}
+
+.root ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.root li {
+  margin-bottom: 10px;
+}
+
+.link {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 10px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: #ecf0f1;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.3s;
+}
+
+.link:hover,
+.active {
+  background-color: #34495e;
+}
+
+.icon {
+  width: 20px;
+  margin-right: 10px;
+  text-align: center;
+}
+
+@media (max-width: 768px) {
+  .root {
+    width: 100%;
+    padding: 10px;
+  }
+}

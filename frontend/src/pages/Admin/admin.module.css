@@ -1,0 +1,57 @@
+.root {
+  display: flex;
+  width: 100%;
+  min-height: 100vh;
+  align-self: stretch;
+  background-color: #f4f4f4;
+}
+
+.main {
+  flex-grow: 1;
+  min-width: 0;
+  padding: 20px;
+}
+
+.header {
+  background-color: #fff;
+  padding: 20px;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+  margin-bottom: 20px;
+}
+
+.header h1 {
+  margin: 0;
+  font-size: 1.8rem;
+  color: #2c3e50;
+}
+
+.card {
+  background-color: #fff;
+  border-radius: 5px;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+  padding: 20px;
+  margin-bottom: 20px;
+}
+
+.card h2 {
+  margin: 0 0 15px;
+  font-size: 1.5rem;
+  color: #2c3e50;
+}
+
+.chart {
+  position: relative;
+  height: 300px;
+  width: 100%;
+  margin-bottom: 20px;
+}
+
+@media (max-width: 768px) {
+  .root {
+    flex-direction: column;
+  }
+
+  .main {
+    padding: 10px;
+  }
+}
