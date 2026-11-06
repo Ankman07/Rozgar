@@ -1,21 +1,9 @@
-// Map form field names to the column names the Django views expect.
-export const toLaborerPayload = (form) => ({
-  name: form.name,
-  age: form.age,
-  gender: form.gender,
-  contact: form.contact,
-  aadhaar: form.aadhaar,
-  education: form.education,
-  skill: form.skills,
-  current_location: form.currentLocation,
-  language: form.language,
-});
+// Pick only the signup form fields that belong to each API resource.
+// The names match the Mongoose schemas in backend/src/models.
+const pick = (form, keys) => Object.fromEntries(keys.map((key) => [key, form[key]]));
 
-export const toContractorPayload = (form) => ({
-  company_name: form.companyName,
-  buisness_type: form.businessType, // spelling matches the Supabase column / Django view
-  contact_details: form.contactDetails,
-  pan: form.pan,
-  job_posting: form.jobPosting,
-  operational_location: form.operationalLocation,
-});
+export const toLaborerPayload = (form) =>
+  pick(form, ['name', 'age', 'gender', 'contact', 'aadhaar', 'education', 'skills', 'currentLocation', 'language']);
+
+export const toContractorPayload = (form) =>
+  pick(form, ['companyName', 'businessType', 'contactDetails', 'pan', 'jobPosting', 'operationalLocation']);

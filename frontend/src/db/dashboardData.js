@@ -163,31 +163,7 @@ export const DASHBOARD_CONTENT = {
         },
       ],
     },
-    jobs: {
-      title: 'Job Posting',
-      cards: [
-        {
-          title: 'Create New Job Listing',
-          type: 'form',
-          submit: 'Post Job',
-          fields: [
-            { id: 'jobTitle', label: 'Job Title:', type: 'text', required: true },
-            { id: 'jobDescription', label: 'Job Description:', multiline: true, required: true },
-            { id: 'jobSkills', label: 'Required Skills (comma-separated):', type: 'text', required: true },
-            { id: 'jobPayScale', label: 'Pay Scale:', type: 'text', required: true },
-          ],
-        },
-        {
-          title: 'Your Active Job Listings',
-          type: 'list',
-          items: [
-            { text: 'Experienced Carpenter Needed - New York City', actions: ['Edit', 'Close'] },
-            { text: 'Plumbing Apprentice - Los Angeles', actions: ['Edit', 'Close'] },
-            { text: 'Senior Electrician - Chicago', actions: ['Edit', 'Close'] },
-          ],
-        },
-      ],
-    },
+    // The contractor "jobs" section is a live component (pages/Dashboard/JobPostings.jsx).
     skills: {
       title: 'Laborer Search',
       cards: [

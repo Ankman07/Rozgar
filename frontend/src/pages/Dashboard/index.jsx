@@ -3,6 +3,7 @@ import Header from '../../layout/Header';
 import Navbar from '../../layout/Navbar';
 import { NAV_ITEMS, DASHBOARD_CONTENT } from '../../db/dashboardData';
 import { currentUser } from '../../db/userData';
+import JobPostings from './JobPostings';
 import Section from './Section';
 import styles from './dashboard.module.css';
 
@@ -34,7 +35,11 @@ const Dashboard = () => {
         />
         <div className={styles.content}>
           {/* key remounts the section so uncontrolled form fields reset when navigating */}
-          <Section key={`${role}-${section}`} section={DASHBOARD_CONTENT[role][section]} />
+          {role === 'contractor' && section === 'jobs' ? (
+            <JobPostings />
+          ) : (
+            <Section key={`${role}-${section}`} section={DASHBOARD_CONTENT[role][section]} />
+          )}
         </div>
       </main>
     </div>

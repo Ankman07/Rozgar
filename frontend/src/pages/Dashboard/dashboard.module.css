@@ -62,6 +62,24 @@
   flex-wrap: wrap;
 }
 
+.error {
+  background-color: #f8d7da;
+  border: 1px solid #f5c6cb;
+  border-radius: 5px;
+  color: #721c24;
+  padding: 10px;
+  margin-bottom: 20px;
+}
+
+.muted {
+  color: #6c757d;
+}
+
+.closed {
+  color: #6c757d;
+  text-decoration: line-through;
+}
+
 .notification {
   background-color: #f39c12;
   color: #fff;

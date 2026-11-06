@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import Button from '../../components/Button';
 import Inputs from '../../components/Inputs';
-import { registerLaborer, registerContractor } from '../../services/api';
+import { laborers, contractors } from '../../services/api';
 import { toLaborerPayload, toContractorPayload } from '../../services/dataUtils';
 import styles from './signup.module.css';
 
@@ -61,9 +61,9 @@ const Signup = () => {
     setSubmitting(true);
     try {
       if (tab === 'laborer') {
-        await registerLaborer(toLaborerPayload(form));
+        await laborers.create(toLaborerPayload(form));
       } else {
-        await registerContractor(toContractorPayload(form));
+        await contractors.create(toContractorPayload(form));
       }
       alert('Registration successful!');
       setForm(INITIAL_FORM);
