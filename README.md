@@ -120,6 +120,12 @@ docs/                    Screenshots and demo media
 - Sensitive fields such as Aadhaar and PAN are stored as plain text and are not protected yet.
 - Jobs are not linked to the contractor who posted them yet. These gaps are planned in the roadmap.
 
+## Design and learning
+
+- [docs/design/architecture.md](docs/design/architecture.md): the system design, with what exists today and what is planned.
+- [docs/design/decisions/](docs/design/decisions/): short records of why each major design choice was made.
+- [docs/learning-log.md](docs/learning-log.md): what each phase built, how it works, and the mistakes along the way.
+
 ## Contributing / safety
 
 Rules for people and coding agents are in [AGENTS.md](AGENTS.md) (mirrored in [CLAUDE.md](CLAUDE.md)).
