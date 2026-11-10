@@ -49,27 +49,30 @@ const Signup = () => {
   const [step, setStep] = useState(1);
   const [form, setForm] = useState(INITIAL_FORM);
   const [submitting, setSubmitting] = useState(false);
+  const [status, setStatus] = useState(null); // { type: 'success' | 'error', message }
 
   const onChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
 
   const switchTab = (next) => {
     setTab(next);
     setStep(1);
+    setStatus(null);
   };
 
   const submit = async () => {
     setSubmitting(true);
+    setStatus(null);
     try {
       if (tab === 'laborer') {
         await laborers.create(toLaborerPayload(form));
       } else {
         await contractors.create(toContractorPayload(form));
       }
-      alert('Registration successful!');
+      setStatus({ type: 'success', message: 'Registration successful!' });
       setForm(INITIAL_FORM);
       setStep(1);
     } catch (err) {
-      alert(`An error occurred: ${err.message}`);
+      setStatus({ type: 'error', message: `An error occurred: ${err.message}` });
     } finally {
       setSubmitting(false);
     }
@@ -173,6 +176,11 @@ const Signup = () => {
                 {field('Operational Location', 'operationalLocation', { type: 'text' })}
               </div>
             </section>
+          )}
+          {status && (
+            <p role="status" className={`${styles.status} ${styles[status.type]}`}>
+              {status.message}
+            </p>
           )}
           <div className={styles.buttonGroup}>
             {step > 1 ? (
