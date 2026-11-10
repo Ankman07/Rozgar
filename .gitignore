@@ -1,11 +1,18 @@
-# Python
-__pycache__/
-*.pyc
-
-# Secrets and local data
-.env
-db.sqlite3
-
-# Frontend
+# Dependencies and build output
 node_modules/
 dist/
+
+# Environment files (keep the *.example templates)
+.env
+.env.*
+!.env.example
+!*.example
+
+# Logs
+*.log
+
+# OS and editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
