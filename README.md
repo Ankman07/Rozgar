@@ -1,2 +1,121 @@
 # Rozgar
-A web app that gives the less privileged strata of the society a chance at getting a job
+
+A MERN app where laborers look for work and contractors post jobs.
+
+<!-- TODO: add a screenshot or GIF of the app here -->
+![Rozgar demo](docs/demo.gif)
+
+## What it does
+
+- Laborer signup (3 steps) and contractor signup (2 steps), saved to MongoDB through the API
+- Contractor job postings with create, read, update (open/close) and delete
+- A dashboard with laborer and contractor views (the sections other than job postings use mock data)
+- A notifications page
+- An admin page with a line chart (mock data)
+- A landing page and a simulated login (OTP and username/password tabs, no real authentication)
+
+## Tech stack
+
+| Layer | Technology | Role |
+| --- | --- | --- |
+| Frontend | React 18, Vite 5 | UI and dev server |
+| Routing | react-router-dom 6 | Client-side pages |
+| Charts | chart.js, react-chartjs-2 | Admin analytics chart |
+| Backend | Node 20+, Express 5 | REST API |
+| Database | MongoDB 7, Mongoose 8 | Storage, schemas and validation |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  A[React app<br/>Vite dev server] -->|/api proxy| B[Express]
+  B --> C[Mongoose]
+  C --> D[(MongoDB)]
+```
+
+- **React (Vite):** renders the pages and calls the API with `fetch` (`frontend/src/services/api.js`).
+- **`/api` proxy:** in development Vite forwards `/api` requests to `http://localhost:5000`, so no CORS setup is needed.
+- **Express:** routes requests, parses JSON and turns errors into 400, 404 or 500 responses.
+- **Mongoose:** defines the Laborer, Contractor and Job schemas and validates data before it is saved.
+- **MongoDB:** stores the documents.
+
+## Run it locally
+
+Requires Node 20+ and Docker (or any MongoDB you can reach).
+
+```bash
+docker run -d -p 27017:27017 --name rozgar-mongo mongo:7
+cp backend/.env.example backend/.env
+```
+
+Start the API:
+
+```bash
+cd backend
+npm install
+npm run dev
+```
+
+In a second terminal, start the frontend:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+- Frontend: http://localhost:5173 (Vite's default port)
+- API: http://localhost:5000, health check at http://localhost:5000/api/health
+
+## API reference
+
+`GET /api/health` returns `{"status":"ok"}`.
+
+The same five routes exist for `laborers`, `contractors` and `jobs`. The table uses `jobs` as the example.
+
+| CRUD | Method + URL | Success | Errors |
+| --- | --- | --- | --- |
+| Create | `POST /api/jobs` | 201 + new document | 400 validation |
+| Read all | `GET /api/jobs` | 200 + array | |
+| Read one | `GET /api/jobs/:id` | 200 + document | 400 bad id, 404 |
+| Update | `PATCH /api/jobs/:id` | 200 + updated document | 400, 404 |
+| Delete | `DELETE /api/jobs/:id` | 204, no body | 400, 404 |
+
+More detail and curl examples are in [backend/README.md](backend/README.md).
+
+## Project structure
+
+```
+backend/                 Express + Mongoose REST API
+  src/models/            Mongoose schemas (Laborer, Contractor, Job)
+  src/controllers/       Generic CRUD handlers
+  src/routes/            Generic CRUD router
+  src/middleware/        404 and error handling
+frontend/                React + Vite app
+  src/pages/             Home, Login, Signup, Dashboard, Notifications, Admin
+  src/components/        Shared UI (Button, Inputs, Table, ...)
+  src/layout/            Navbar, Header and other layout pieces
+  src/services/          API client
+  src/db/                Mock data used by the dashboard and admin pages
+docs/                    Screenshots and demo media
+```
+
+## Roadmap
+
+| Done | Phase |
+| --- | --- |
+| [x] | 1. Clean up and README |
+| [ ] | 2. Relations and the application flow |
+| [ ] | 3. Authentication, roles and validation |
+| [ ] | 4. Search, filter and pagination |
+| [ ] | 5. Redis caching and rate limiting |
+| [ ] | 6. Cloudflare Turnstile on signup and login |
+| [ ] | 7. Automated tests and CI |
+| [ ] | 8. Deploy and publish |
+
+## What I learned / known limitations
+
+- This is a learning project for CRUD and REST with the MERN stack.
+- There is no authentication yet, so the API is open to anyone who can reach it.
+- Sensitive fields such as Aadhaar and PAN are stored as plain text and are not protected yet.
+- Jobs are not linked to the contractor who posted them yet. These gaps are planned in the roadmap.
