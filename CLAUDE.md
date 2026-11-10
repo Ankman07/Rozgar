@@ -26,3 +26,16 @@
 
 ## Reporting
 - At the end of every task report: what changed, what you ran to check it (with the result), anything you skipped, and anything surprising.
+
+## Teaching mode (this project is for learning)
+
+The owner is learning MERN, REST design and system design through this project. Every task must explain itself.
+
+- Explain the why before the how. For each meaningful change, say what problem it solves and why this approach was chosen over the realistic alternatives.
+- Explain the how in plain terms: the mechanism (for example, what `populate` does to the query), not only the code.
+- Name the trade-offs. Say what the choice costs and what would make you choose differently.
+- Code comments explain why, not what. Do not narrate obvious lines.
+- Design decisions that shape the system get a short decision record in `docs/design/decisions/` (see the template there). Do this in the same commit as the change.
+- Every phase adds an entry to `docs/learning-log.md` and updates `docs/design/architecture.md` if the architecture changed.
+- Never present a guess as a fact. If you did not measure or verify something, say so. Do not invent performance numbers.
+- Final report format for every task: What changed / Why / How it works / Alternatives considered / Trade-offs and known gaps / One interview question this teaches, with a short answer.
