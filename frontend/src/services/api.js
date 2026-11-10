@@ -1,4 +1,4 @@
-import { API_BASE_URL } from '../utils/constants/Django';
+import { API_BASE_URL } from '../utils/constants/config';
 
 // Small fetch wrapper: sends/receives JSON and turns error responses into thrown Errors.
 const request = async (method, path, body) => {
