@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Blocks commits that stage env files or look like they contain credentials.
+# It never prints the matched secret, only the file name and the kind of problem.
+# One-time setup: git config core.hooksPath .githooks
+
+failed=0
+
+uri_password_re='[a-zA-Z+]+://[^/[:space:]:@]+:[^/[:space:]@]+@'
+jwt_re='eyJ[A-Za-z0-9_-]{15,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}'
+
+while IFS= read -r -d '' file; do
+  base=$(basename "$file")
+
+  case "$base" in
+    *.example) ;; # templates are allowed
+    .env | .env.*)
+      echo "pre-commit: blocked $file (env files must not be committed)" >&2
+      failed=1
+      continue
+      ;;
+  esac
+
+  # Check the staged content, not the working copy. -I skips binary files.
+  if git show ":$file" | grep -qIE "$uri_password_re"; then
+    echo "pre-commit: blocked $file (looks like a database URI with an inline password)" >&2
+    failed=1
+  fi
+  if git show ":$file" | grep -qIE "$jwt_re"; then
+    echo "pre-commit: blocked $file (looks like a JWT-style token)" >&2
+    failed=1
+  fi
+done < <(git diff --cached --name-only --diff-filter=ACMR -z)
+
+if [ "$failed" -ne 0 ]; then
+  echo "pre-commit: commit aborted. Remove the secret, or unstage the file with: git restore --staged <file>" >&2
+  exit 1
+fi

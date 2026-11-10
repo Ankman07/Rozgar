@@ -119,3 +119,15 @@ docs/                    Screenshots and demo media
 - There is no authentication yet, so the API is open to anyone who can reach it.
 - Sensitive fields such as Aadhaar and PAN are stored as plain text and are not protected yet.
 - Jobs are not linked to the contractor who posted them yet. These gaps are planned in the roadmap.
+
+## Contributing / safety
+
+Rules for people and coding agents are in [AGENTS.md](AGENTS.md) (mirrored in [CLAUDE.md](CLAUDE.md)).
+
+A pre-commit hook blocks commits that stage `.env` files, database URIs with an inline password, or JWT-style tokens. Enable it once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+Scripts that delete or seed data must use the guard in `backend/src/utils/safety.js`; see [backend/src/scripts/README.md](backend/src/scripts/README.md).
