@@ -1,10 +1,8 @@
 # Rozgar Frontend
 
-React (Vite) frontend. Django backend lives in ../miniproject.
+React (Vite) frontend for Rozgar. See the [root README](../README.md) for setup, the architecture and the API.
 
 ```
 npm install
 npm run dev
 ```
-
-`reference-html/` holds the original static pages to port into components.
