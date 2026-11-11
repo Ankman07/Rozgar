@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import Application from './Application.js';
 
 const jobSchema = new mongoose.Schema(
   {
@@ -15,5 +16,12 @@ const jobSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+// Cascade: deleting a job removes its applications so none are left pointing at nothing.
+// This hook runs for findOneAndDelete (what findByIdAndDelete uses), not for deleteMany, and it is not
+// a transaction: a crash between the two deletes can leave orphans.
+jobSchema.post('findOneAndDelete', async (job) => {
+  if (job) await Application.deleteMany({ job: job._id });
+});
 
 export default mongoose.model('Job', jobSchema);

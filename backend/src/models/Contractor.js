@@ -1,4 +1,6 @@
 import mongoose from 'mongoose';
+import Application from './Application.js';
+import Job from './Job.js';
 
 const contractorSchema = new mongoose.Schema(
   {
@@ -11,5 +13,15 @@ const contractorSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+// Cascade: deleting a contractor removes their jobs and the applications to those jobs.
+// Job.deleteMany does not fire the job's own cascade hook, so the applications are deleted here, first.
+// Same limits as the job cascade: only for findOneAndDelete, and not transactional.
+contractorSchema.post('findOneAndDelete', async (contractor) => {
+  if (!contractor) return;
+  const jobIds = await Job.find({ postedBy: contractor._id }).distinct('_id');
+  await Application.deleteMany({ job: { $in: jobIds } });
+  await Job.deleteMany({ postedBy: contractor._id });
+});
 
 export default mongoose.model('Contractor', contractorSchema);
