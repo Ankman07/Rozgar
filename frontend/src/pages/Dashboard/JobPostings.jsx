@@ -1,27 +1,27 @@
 import { useEffect, useState } from 'react';
-import ActingAs from '../../components/ActingAs';
+import { useAuth } from '../../auth/AuthContext';
 import Button from '../../components/Button';
 import Inputs from '../../components/Inputs';
-import { jobs as jobsApi } from '../../services/api';
+import { contractorJobs, jobs as jobsApi } from '../../services/api';
 import styles from './dashboard.module.css';
 
 const EMPTY_FORM = { title: '', description: '', skills: '', payScale: '', location: '' };
 
-// Contractor "Job Posting" section: the CRUD demo, talking to the Express jobs API.
-const JobPostings = ({ actingAsId, onActingAsChange }) => {
+// Contractor "Job Posting" section: the CRUD demo, talking to the Express jobs API as the logged-in contractor.
+const JobPostings = () => {
+  const { user } = useAuth();
   const [jobs, setJobs] = useState([]);
   const [form, setForm] = useState(EMPTY_FORM);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Read: load all jobs once when the section opens.
+  // Read: load this contractor's jobs once when the section opens.
   useEffect(() => {
-    jobsApi
-      .list()
+    contractorJobs(user.profile)
       .then(setJobs)
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
-  }, []);
+  }, [user.profile]);
 
   // Runs an API call and shows its error (if any) instead of crashing.
   const run = async (action) => {
@@ -35,15 +35,13 @@ const JobPostings = ({ actingAsId, onActingAsChange }) => {
 
   const onChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
 
-  // Create: POST the form plus the chosen contractor, then reload the list. The reply carries only the
-  // contractor's id, so reloading is how the new job gets its populated company name.
+  // Create: POST the form (the API sets the owner from the login), then reload the list. The reply carries
+  // only the contractor's id, so reloading is how the new job gets its populated company name.
   const onSubmit = (e) => {
     e.preventDefault();
     run(async () => {
-      if (!actingAsId) throw new Error('Choose who you are posting as first.');
-      // TODO(phase-3): take identity from the logged-in user instead of the request body
-      await jobsApi.create({ ...form, postedBy: actingAsId });
-      setJobs(await jobsApi.list());
+      await jobsApi.create(form);
+      setJobs(await contractorJobs(user.profile));
       setForm(EMPTY_FORM);
     });
   };
@@ -73,7 +71,6 @@ const JobPostings = ({ actingAsId, onActingAsChange }) => {
       <div className={styles.card}>
         <h3>Create New Job Listing</h3>
         <form className={styles.form} onSubmit={onSubmit}>
-          <ActingAs role="contractor" value={actingAsId} onChange={onActingAsChange} />
           <Inputs label="Job Title:" id="title" type="text" value={form.title} onChange={onChange} required />
           <Inputs
             label="Job Description:"

@@ -23,40 +23,24 @@
   padding: 2rem;
 }
 
-.tabs {
-  display: flex;
-  justify-content: center;
-  margin-bottom: 2rem;
-}
-
-.tabButton {
-  background-color: transparent;
-  border: none;
-  padding: 0.75rem 1.5rem;
-  font-size: 1rem;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  border-bottom: 3px solid transparent;
-}
-
-.tabButton:hover {
-  background-color: rgba(74, 144, 226, 0.1);
-}
-
-.tabButton.active {
-  border-bottom: 3px solid var(--primary-color);
-  font-weight: bold;
+.error {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid #f5c6cb;
+  border-radius: 5px;
+  background-color: #f8d7da;
+  color: #721c24;
 }
 
 .helpLinks {
   margin-top: 1.5rem;
   text-align: center;
+  font-size: 0.9rem;
 }
 
 .helpLinks a {
   color: var(--primary-color);
   text-decoration: none;
-  font-size: 0.9rem;
 }
 
 .helpLinks a:hover {

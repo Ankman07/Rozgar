@@ -1,35 +1,26 @@
 import { useEffect, useState } from 'react';
-import ActingAs from '../../components/ActingAs';
+import { useAuth } from '../../auth/AuthContext';
 import Button from '../../components/Button';
 import { applications, contractorJobs } from '../../services/api';
 import styles from './dashboard.module.css';
 
-// Contractor "Application Management" section: each of the chosen contractor's jobs with its applicants.
-const Applicants = ({ actingAsId, onActingAsChange }) => {
+// Contractor "Application Management" section: each of the logged-in contractor's jobs with its applicants.
+const Applicants = () => {
+  const { user } = useAuth();
   const [groups, setGroups] = useState([]); // [{ job, applicants }]
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    setError('');
-    if (!actingAsId) {
-      setGroups([]);
-      return undefined;
-    }
-    let ignore = false; // drop the answer if the contractor was changed while the requests were running
-    setLoading(true);
-    contractorJobs(actingAsId)
+    contractorJobs(user.profile)
       .then((jobs) =>
         // One request per job; fine at this size, and pagination arrives in a later phase.
         Promise.all(jobs.map(async (job) => ({ job, applicants: await applications.forJob(job._id) })))
       )
-      .then((data) => !ignore && setGroups(data))
-      .catch((err) => !ignore && setError(err.message))
-      .finally(() => !ignore && setLoading(false));
-    return () => {
-      ignore = true;
-    };
-  }, [actingAsId]);
+      .then(setGroups)
+      .catch((err) => setError(err.message))
+      .finally(() => setLoading(false));
+  }, [user.profile]);
 
   // PATCH only sends `status`. The reply is not populated, so merge its status into what is on screen.
   const decide = async (applicant, status) => {
@@ -52,16 +43,10 @@ const Applicants = ({ actingAsId, onActingAsChange }) => {
       <h2 className={styles.sectionTitle}>Application Management</h2>
       {error && <div className={styles.error}>{error}</div>}
 
-      <div className={styles.card}>
-        <ActingAs role="contractor" value={actingAsId} onChange={onActingAsChange} />
-      </div>
-
-      {!actingAsId ? (
-        <p className={styles.muted}>Choose a contractor to see applicants for their jobs.</p>
-      ) : loading ? (
+      {loading ? (
         <p className={styles.muted}>Loading...</p>
       ) : groups.length === 0 ? (
-        <p className={styles.muted}>This contractor has no jobs yet.</p>
+        <p className={styles.muted}>You have not posted any jobs yet.</p>
       ) : (
         groups.map(({ job, applicants }) => (
           <div key={job._id} className={styles.card}>

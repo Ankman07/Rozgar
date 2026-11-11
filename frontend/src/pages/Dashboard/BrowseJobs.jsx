@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react';
-import ActingAs from '../../components/ActingAs';
 import Button from '../../components/Button';
 import { applications, jobs as jobsApi } from '../../services/api';
 import styles from './dashboard.module.css';
 
-// Laborer "Browse Jobs" section: lists open jobs and applies to one as the chosen laborer.
-const BrowseJobs = ({ actingAsId, onActingAsChange }) => {
+// Laborer "Browse Jobs" section: lists open jobs and applies to one as the logged-in laborer.
+const BrowseJobs = () => {
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState(null); // { type: 'success' | 'error', message }
@@ -20,12 +19,8 @@ const BrowseJobs = ({ actingAsId, onActingAsChange }) => {
 
   const apply = async (job) => {
     setStatus(null);
-    if (!actingAsId) {
-      setStatus({ type: 'error', message: 'Choose who you are applying as first.' });
-      return;
-    }
     try {
-      await applications.apply(job._id, { laborer: actingAsId });
+      await applications.apply(job._id, {}); // the API knows who is applying from the login token
       setStatus({ type: 'success', message: `Applied to "${job.title}".` });
     } catch (err) {
       // 409 means the unique index rejected a second application to the same job.
@@ -38,10 +33,6 @@ const BrowseJobs = ({ actingAsId, onActingAsChange }) => {
     <div>
       <h2 className={styles.sectionTitle}>Browse Jobs</h2>
       {status && <div className={status.type === 'error' ? styles.error : styles.success}>{status.message}</div>}
-
-      <div className={styles.card}>
-        <ActingAs role="laborer" value={actingAsId} onChange={onActingAsChange} />
-      </div>
 
       <div className={styles.card}>
         <h3>Open Jobs</h3>

@@ -32,3 +32,21 @@
   height: 100px;
   resize: vertical;
 }
+
+.hint {
+  display: block;
+  margin-top: 0.35rem;
+  color: #6c757d;
+}
+
+.error {
+  display: block;
+  margin-top: 0.35rem;
+  color: #721c24;
+}
+
+.group input[aria-invalid='true'],
+.group select[aria-invalid='true'],
+.group textarea[aria-invalid='true'] {
+  border-color: #dc3545;
+}

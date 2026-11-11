@@ -1,8 +1,8 @@
 import { useState } from 'react';
+import { Navigate, useNavigate } from 'react-router-dom';
+import { homeFor, useAuth } from '../../auth/AuthContext';
 import Button from '../../components/Button';
 import Inputs from '../../components/Inputs';
-import { laborers, contractors } from '../../services/api';
-import { toLaborerPayload, toContractorPayload } from '../../services/dataUtils';
 import styles from './signup.module.css';
 
 const GENDERS = [
@@ -26,7 +26,21 @@ const LANGUAGES = ['English', 'Hindi', 'Tamil', 'Telugu', 'Kannada', 'Malayalam'
 
 const MAX_STEPS = { laborer: 3, contractor: 2 };
 
+// The form fields that go into `profile` in the register request. The names match the API.
+const PROFILE_FIELDS = {
+  laborer: ['name', 'age', 'gender', 'contact', 'aadhaar', 'education', 'skills', 'currentLocation', 'language'],
+  contractor: ['companyName', 'businessType', 'contactDetails', 'pan', 'jobPosting', 'operationalLocation'],
+};
+
+// Which step each field is on, so an error from the API can take the user back to it.
+const FIELD_STEP = {
+  laborer: { email: 1, password: 1, name: 1, age: 1, gender: 1, contact: 1, aadhaar: 2, education: 2, skills: 2, currentLocation: 3, language: 3 },
+  contractor: { email: 1, password: 1, companyName: 1, businessType: 1, contactDetails: 1, pan: 1, jobPosting: 2, operationalLocation: 2 },
+};
+
 const INITIAL_FORM = {
+  email: '',
+  password: '',
   name: '',
   age: '',
   gender: '',
@@ -45,35 +59,59 @@ const INITIAL_FORM = {
 };
 
 const Signup = () => {
+  const navigate = useNavigate();
+  const { user, register } = useAuth();
   const [tab, setTab] = useState('laborer');
   const [step, setStep] = useState(1);
   const [form, setForm] = useState(INITIAL_FORM);
   const [submitting, setSubmitting] = useState(false);
-  const [status, setStatus] = useState(null); // { type: 'success' | 'error', message }
+  const [fieldErrors, setFieldErrors] = useState({}); // { fieldName: message } from the API
+  const [error, setError] = useState(''); // an error that belongs to no single field
 
-  const onChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
+  // Someone who is already logged in has no reason to see the form.
+  if (user) return <Navigate to={homeFor(user.role)} replace />;
+
+  const onChange = (e) => {
+    setForm({ ...form, [e.target.name]: e.target.value });
+    if (fieldErrors[e.target.name]) setFieldErrors({ ...fieldErrors, [e.target.name]: undefined });
+  };
 
   const switchTab = (next) => {
     setTab(next);
     setStep(1);
-    setStatus(null);
+    setFieldErrors({});
+    setError('');
+  };
+
+  // Shows the server's complaints beside the fields and goes back to the first step that has one.
+  const showServerErrors = (err) => {
+    let errors = {};
+    if (err.details?.length) {
+      // Field names come back as "profile.pan"; the form uses "pan".
+      errors = Object.fromEntries(err.details.map(({ field, message }) => [field.replace(/^profile\./, ''), message]));
+    } else if (err.status === 409) {
+      errors = { email: err.message }; // the email is already registered
+    }
+
+    const steps = Object.keys(errors).map((name) => FIELD_STEP[tab][name]).filter(Boolean);
+    if (steps.length === 0) {
+      setError(err.message);
+    } else {
+      setStep(Math.min(...steps));
+    }
+    setFieldErrors(errors);
   };
 
   const submit = async () => {
     setSubmitting(true);
-    setStatus(null);
+    setError('');
+    setFieldErrors({});
     try {
-      if (tab === 'laborer') {
-        await laborers.create(toLaborerPayload(form));
-      } else {
-        await contractors.create(toContractorPayload(form));
-      }
-      setStatus({ type: 'success', message: 'Registration successful!' });
-      setForm(INITIAL_FORM);
-      setStep(1);
+      const profile = Object.fromEntries(PROFILE_FIELDS[tab].map((name) => [name, form[name]]));
+      const loggedIn = await register({ email: form.email, password: form.password, role: tab, profile });
+      navigate(homeFor(loggedIn.role), { replace: true });
     } catch (err) {
-      setStatus({ type: 'error', message: `An error occurred: ${err.message}` });
-    } finally {
+      showServerErrors(err);
       setSubmitting(false);
     }
   };
@@ -89,7 +127,7 @@ const Signup = () => {
 
   // Field ids double as keys into `form`, since Inputs uses `id` as the input name.
   const field = (label, name, props = {}) => (
-    <Inputs label={label} id={name} value={form[name]} onChange={onChange} required {...props} />
+    <Inputs label={label} id={name} value={form[name]} onChange={onChange} error={fieldErrors[name]} required {...props} />
   );
 
   return (
@@ -119,6 +157,20 @@ const Signup = () => {
           ))}
         </div>
         <form onSubmit={onSubmit}>
+          {step === 1 && (
+            <section className={styles.section}>
+              <h2>Your Account</h2>
+              <div className={styles.grid}>
+                {field('Email', 'email', { type: 'email', autoComplete: 'email' })}
+                {field('Password', 'password', {
+                  type: 'password',
+                  autoComplete: 'new-password',
+                  minLength: 8,
+                  hint: 'At least 8 characters.',
+                })}
+              </div>
+            </section>
+          )}
           {tab === 'laborer' && step === 1 && (
             <section className={styles.section}>
               <h2>Basic Details</h2>
@@ -134,7 +186,12 @@ const Signup = () => {
             <section className={styles.section}>
               <h2>Education and Skills</h2>
               <div className={styles.grid}>
-                {field('Aadhaar Number or Labor Card Number', 'aadhaar', { type: 'text' })}
+                {field('Aadhaar Number (12 digits)', 'aadhaar', {
+                  type: 'text',
+                  inputMode: 'numeric',
+                  maxLength: 12,
+                  hint: 'We keep only the last 4 digits. The rest is discarded and never saved.',
+                })}
                 {field('Education Level', 'education', { options: EDUCATION, placeholder: 'Select education level' })}
                 {field('Skills', 'skills', {
                   type: 'text',
@@ -160,7 +217,7 @@ const Signup = () => {
                 {field('Company Name', 'companyName', { type: 'text' })}
                 {field('Business Type', 'businessType', { type: 'text' })}
                 {field('Contact Details', 'contactDetails', { type: 'tel' })}
-                {field('PAN Number or Business Registration Number', 'pan', { type: 'text' })}
+                {field('PAN', 'pan', { type: 'text', maxLength: 10, hint: 'Format: ABCDE1234F' })}
               </div>
             </section>
           )}
@@ -177,9 +234,9 @@ const Signup = () => {
               </div>
             </section>
           )}
-          {status && (
-            <p role="status" className={`${styles.status} ${styles[status.type]}`}>
-              {status.message}
+          {error && (
+            <p role="alert" className={`${styles.status} ${styles.error}`}>
+              {error}
             </p>
           )}
           <div className={styles.buttonGroup}>

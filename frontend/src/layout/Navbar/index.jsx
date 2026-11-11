@@ -1,7 +1,12 @@
+import { Link } from 'react-router-dom';
+import { useAuth } from '../../auth/AuthContext';
 import styles from './navbar.module.css';
 
 // Sidebar shared by the dashboard and admin panel. Items are { key, label, icon? }.
+// The bottom block shows who is logged in with a Logout button, or Login and Signup links when nobody is.
 const Navbar = ({ title = 'Rozgar', items, active, onSelect }) => {
+  const { user, logout } = useAuth();
+
   return (
     <aside className={styles.root}>
       <div className={styles.logo}>
@@ -24,6 +29,25 @@ const Navbar = ({ title = 'Rozgar', items, active, onSelect }) => {
           ))}
         </ul>
       </nav>
+      <div className={styles.account}>
+        {user ? (
+          <>
+            <span className={styles.email}>{user.email}</span>
+            <button type="button" className={styles.link} onClick={logout}>
+              Logout
+            </button>
+          </>
+        ) : (
+          <>
+            <Link to="/login" className={styles.link}>
+              Login
+            </Link>
+            <Link to="/signup" className={styles.link}>
+              Signup
+            </Link>
+          </>
+        )}
+      </div>
     </aside>
   );
 };

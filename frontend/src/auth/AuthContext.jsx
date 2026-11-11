@@ -1,0 +1,49 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { auth, setUnauthorizedHandler } from '../services/api';
+import { clearToken, getToken, saveToken } from './session';
+
+// Where each role lands after logging in.
+export const homeFor = (role) => (role === 'admin' ? '/admin' : '/dashboard');
+
+const AuthContext = createContext(null);
+
+// Holds who is logged in. `user` is { id, email, role, profile (the profile's id) } and `profile` is the
+// laborer or contractor document. On startup a saved token is checked with GET /api/auth/me, because
+// the token may have expired or the user may have been deleted since.
+export const AuthProvider = ({ children }) => {
+  const [session, setSession] = useState({ user: null, profile: null, loading: Boolean(getToken()) });
+
+  const clearSession = useCallback(() => {
+    clearToken();
+    setSession({ user: null, profile: null, loading: false });
+  }, []);
+
+  useEffect(() => {
+    setUnauthorizedHandler(clearSession); // a 401 on a logged-in request ends the session
+    if (!getToken()) return;
+    auth
+      .me()
+      .then(({ user, profile }) => setSession({ user, profile, loading: false }))
+      .catch(clearSession);
+  }, [clearSession]);
+
+  // Saves the token, then loads who it belongs to. Returns the user so the caller can redirect by role.
+  const startSession = useCallback(async (token) => {
+    saveToken(token);
+    const { user, profile } = await auth.me();
+    setSession({ user, profile, loading: false });
+    return user;
+  }, []);
+
+  const login = useCallback(async (email, password) => startSession((await auth.login({ email, password })).token), [startSession]);
+  const register = useCallback(async (data) => startSession((await auth.register(data)).token), [startSession]);
+
+  // Logging out only discards the token on this device. It stays valid until it expires (1 hour);
+  // the API has no revocation yet.
+  const logout = clearSession;
+
+  const value = useMemo(() => ({ ...session, login, register, logout }), [session, login, register, logout]);
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+};
+
+export const useAuth = () => useContext(AuthContext);

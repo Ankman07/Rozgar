@@ -1,8 +1,8 @@
 import { useState } from 'react';
+import { useAuth } from '../../auth/AuthContext';
 import Header from '../../layout/Header';
 import Navbar from '../../layout/Navbar';
 import { NAV_ITEMS, DASHBOARD_CONTENT } from '../../db/dashboardData';
-import { currentUser } from '../../db/userData';
 import Applicants from './Applicants';
 import BrowseJobs from './BrowseJobs';
 import JobPostings from './JobPostings';
@@ -18,20 +18,15 @@ const LIVE_SECTIONS = {
   'contractor:applications': Applicants,
 };
 
+// The dashboard for the logged-in user. The role comes from the login (ProtectedRoute lets only laborers
+// and contractors in), so there is no switching between roles.
 const Dashboard = () => {
-  const [role, setRole] = useState('laborer');
+  const { user, profile } = useAuth();
   const [section, setSection] = useState('profile');
-  // TODO(phase-3): take identity from the logged-in user. Until then, who is acting is chosen with a select.
-  const [actingAs, setActingAs] = useState({ laborer: '', contractor: '' });
+
+  const { role } = user;
   const LiveSection = LIVE_SECTIONS[`${role}:${section}`];
-
-  const otherRole = role === 'laborer' ? 'contractor' : 'laborer';
-  const label = otherRole.charAt(0).toUpperCase() + otherRole.slice(1);
-
-  const switchRole = () => {
-    setRole(otherRole);
-    setSection('profile');
-  };
+  const displayName = profile?.name ?? profile?.companyName ?? user.email;
 
   return (
     <div className={styles.root}>
@@ -41,19 +36,11 @@ const Dashboard = () => {
         onSelect={setSection}
       />
       <main className={styles.main}>
-        <Header
-          userName={currentUser.name}
-          switchLabel={`Switch to ${label} Dashboard`}
-          onNotifications={() => setSection('notifications')}
-          onSwitch={switchRole}
-        />
+        <Header userName={displayName} onNotifications={() => setSection('notifications')} />
         <div className={styles.content}>
           {/* key remounts the section so uncontrolled form fields reset when navigating */}
           {LiveSection ? (
-            <LiveSection
-              actingAsId={actingAs[role]}
-              onActingAsChange={(id) => setActingAs((current) => ({ ...current, [role]: id }))}
-            />
+            <LiveSection />
           ) : (
             <Section key={`${role}-${section}`} section={DASHBOARD_CONTENT[role][section]} />
           )}

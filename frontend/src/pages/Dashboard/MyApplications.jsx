@@ -1,31 +1,22 @@
 import { useEffect, useState } from 'react';
-import ActingAs from '../../components/ActingAs';
+import { useAuth } from '../../auth/AuthContext';
 import { applications } from '../../services/api';
 import styles from './dashboard.module.css';
 
-// Laborer "Applications" section: the chosen laborer's applications with job, company and status.
-const MyApplications = ({ actingAsId, onActingAsChange }) => {
+// Laborer "Applications" section: the logged-in laborer's applications with job, company and status.
+const MyApplications = () => {
+  const { user } = useAuth();
   const [list, setList] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    setError('');
-    if (!actingAsId) {
-      setList([]);
-      return undefined;
-    }
-    let ignore = false; // drop the answer if the laborer was changed while the request was running
-    setLoading(true);
     applications
-      .forLaborer(actingAsId)
-      .then((data) => !ignore && setList(data))
-      .catch((err) => !ignore && setError(err.message))
-      .finally(() => !ignore && setLoading(false));
-    return () => {
-      ignore = true;
-    };
-  }, [actingAsId]);
+      .forLaborer(user.profile)
+      .then(setList)
+      .catch((err) => setError(err.message))
+      .finally(() => setLoading(false));
+  }, [user.profile]);
 
   return (
     <div>
@@ -33,14 +24,8 @@ const MyApplications = ({ actingAsId, onActingAsChange }) => {
       {error && <div className={styles.error}>{error}</div>}
 
       <div className={styles.card}>
-        <ActingAs role="laborer" value={actingAsId} onChange={onActingAsChange} />
-      </div>
-
-      <div className={styles.card}>
         <h3>Your Applications</h3>
-        {!actingAsId ? (
-          <p className={styles.muted}>Choose a laborer to see their applications.</p>
-        ) : loading ? (
+        {loading ? (
           <p className={styles.muted}>Loading...</p>
         ) : list.length === 0 ? (
           <p className={styles.muted}>No applications yet.</p>
