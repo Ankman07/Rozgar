@@ -1,13 +1,15 @@
 import mongoose from 'mongoose';
 import Application from './Application.js';
 import Job from './Job.js';
+import User from './User.js';
 
 const contractorSchema = new mongoose.Schema(
   {
     companyName: { type: String, required: [true, 'Company name is required'], trim: true },
     businessType: { type: String, required: [true, 'Business type is required'], trim: true },
     contactDetails: { type: String, required: [true, 'Contact details are required'], trim: true },
-    pan: { type: String, trim: true },
+    // select: false excludes PAN from every query unless it is asked for with .select('+pan').
+    pan: { type: String, trim: true, select: false },
     jobPosting: { type: String, trim: true },
     operationalLocation: { type: String, trim: true },
   },
@@ -22,6 +24,7 @@ contractorSchema.post('findOneAndDelete', async (contractor) => {
   const jobIds = await Job.find({ postedBy: contractor._id }).distinct('_id');
   await Application.deleteMany({ job: { $in: jobIds } });
   await Job.deleteMany({ postedBy: contractor._id });
+  await User.deleteOne({ profile: contractor._id }); // and the login that points at this profile
 });
 
 export default mongoose.model('Contractor', contractorSchema);

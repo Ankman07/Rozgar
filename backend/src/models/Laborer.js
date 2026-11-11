@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import User from './User.js';
 
 const laborerSchema = new mongoose.Schema(
   {
@@ -6,7 +7,8 @@ const laborerSchema = new mongoose.Schema(
     age: { type: Number, min: [14, 'Age must be at least 14'], max: 100 },
     gender: { type: String, enum: ['male', 'female', 'other'] },
     contact: { type: String, trim: true },
-    aadhaar: { type: String, trim: true },
+    // Only the last 4 digits are ever stored: the safest data is data we do not keep.
+    aadhaarLast4: { type: String, trim: true, match: [/^\d{4}$/, 'aadhaarLast4 must be exactly 4 digits'] },
     education: { type: String, enum: ['primary', 'secondary', 'higher', 'graduate', 'postgraduate'] },
     skills: { type: String, trim: true }, // comma-separated, e.g. "plumbing, masonry"
     currentLocation: { type: String, required: [true, 'Current location is required'], trim: true },
@@ -14,5 +16,11 @@ const laborerSchema = new mongoose.Schema(
   },
   { timestamps: true } // adds createdAt / updatedAt
 );
+
+// Cascade: deleting a profile also deletes the login that points at it, so no account is left without a profile.
+// Same limits as the other cascades: only for findOneAndDelete, and not transactional.
+laborerSchema.post('findOneAndDelete', async (laborer) => {
+  if (laborer) await User.deleteOne({ profile: laborer._id });
+});
 
 export default mongoose.model('Laborer', laborerSchema);
