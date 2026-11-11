@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import ActingAs from '../../components/ActingAs';
 import Button from '../../components/Button';
 import Inputs from '../../components/Inputs';
 import { jobs as jobsApi } from '../../services/api';
@@ -7,7 +8,7 @@ import styles from './dashboard.module.css';
 const EMPTY_FORM = { title: '', description: '', skills: '', payScale: '', location: '' };
 
 // Contractor "Job Posting" section: the CRUD demo, talking to the Express jobs API.
-const JobPostings = () => {
+const JobPostings = ({ actingAsId, onActingAsChange }) => {
   const [jobs, setJobs] = useState([]);
   const [form, setForm] = useState(EMPTY_FORM);
   const [loading, setLoading] = useState(true);
@@ -34,21 +35,25 @@ const JobPostings = () => {
 
   const onChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
 
-  // Create: POST the form, then put the new job at the top of the list.
+  // Create: POST the form plus the chosen contractor, then reload the list. The reply carries only the
+  // contractor's id, so reloading is how the new job gets its populated company name.
   const onSubmit = (e) => {
     e.preventDefault();
     run(async () => {
-      const job = await jobsApi.create(form);
-      setJobs((list) => [job, ...list]);
+      if (!actingAsId) throw new Error('Choose who you are posting as first.');
+      // TODO(phase-3): take identity from the logged-in user instead of the request body
+      await jobsApi.create({ ...form, postedBy: actingAsId });
+      setJobs(await jobsApi.list());
       setForm(EMPTY_FORM);
     });
   };
 
-  // Update: PATCH only the status field, then swap the returned job into the list.
+  // Update: PATCH only the status field. The reply is not populated, so keep the job on screen
+  // (with its company name) and take just the new status from the reply.
   const toggleStatus = (job) =>
     run(async () => {
       const updated = await jobsApi.update(job._id, { status: job.status === 'open' ? 'closed' : 'open' });
-      setJobs((list) => list.map((j) => (j._id === updated._id ? updated : j)));
+      setJobs((list) => list.map((j) => (j._id === updated._id ? { ...j, status: updated.status } : j)));
     });
 
   // Delete: DELETE, then drop the job from the list.
@@ -68,6 +73,7 @@ const JobPostings = () => {
       <div className={styles.card}>
         <h3>Create New Job Listing</h3>
         <form className={styles.form} onSubmit={onSubmit}>
+          <ActingAs role="contractor" value={actingAsId} onChange={onActingAsChange} />
           <Inputs label="Job Title:" id="title" type="text" value={form.title} onChange={onChange} required />
           <Inputs
             label="Job Description:"
@@ -104,6 +110,7 @@ const JobPostings = () => {
               <li key={job._id} className={styles.listItem}>
                 <span className={job.status === 'closed' ? styles.closed : undefined}>
                   <strong>{job.title}</strong>
+                  {job.postedBy?.companyName && ` - ${job.postedBy.companyName}`}
                   {job.location && ` - ${job.location}`}
                   {job.payScale && ` (${job.payScale})`}
                   {job.status === 'closed' && ' [closed]'}

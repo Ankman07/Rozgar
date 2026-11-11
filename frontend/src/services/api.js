@@ -10,7 +10,9 @@ const request = async (method, path, body) => {
   if (response.status === 204) return null; // DELETE: success, no body
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(data.error ?? `Request failed with status ${response.status}`);
+    const error = new Error(data.error ?? `Request failed with status ${response.status}`);
+    error.status = response.status; // lets callers react to a specific case, e.g. 409 "already applied"
+    throw error;
   }
   return data;
 };
@@ -27,3 +29,15 @@ const resource = (name) => ({
 export const laborers = resource('laborers');
 export const contractors = resource('contractors');
 export const jobs = resource('jobs');
+
+// Jobs of one contractor: GET /api/contractors/:contractorId/jobs
+export const contractorJobs = (contractorId) => request('GET', `/contractors/${contractorId}/jobs`);
+
+// Applications are created and listed under their parent, and changed by their own id.
+export const applications = {
+  apply: (jobId, data) => request('POST', `/jobs/${jobId}/applications`, data),
+  forJob: (jobId) => request('GET', `/jobs/${jobId}/applications`),
+  forLaborer: (laborerId) => request('GET', `/laborers/${laborerId}/applications`),
+  setStatus: (id, status) => request('PATCH', `/applications/${id}`, { status }),
+  remove: (id) => request('DELETE', `/applications/${id}`),
+};

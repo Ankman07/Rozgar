@@ -3,7 +3,7 @@
 
 export const NAV_ITEMS = [
   { key: 'profile', icon: '👤', laborer: 'Profile', contractor: 'Profile' },
-  { key: 'jobs', icon: '💼', laborer: 'Job Search', contractor: 'Job Posting' },
+  { key: 'jobs', icon: '💼', laborer: 'Browse Jobs', contractor: 'Job Posting' },
   { key: 'skills', icon: '🎓', laborer: 'Training', contractor: 'Laborer Search' },
   { key: 'applications', icon: '📄', laborer: 'Applications', contractor: 'Application Management' },
   { key: 'saved', icon: '🔖', laborer: 'Saved Jobs', contractor: 'Hiring History' },
@@ -61,21 +61,7 @@ export const DASHBOARD_CONTENT = {
         },
       ],
     },
-    jobs: {
-      title: 'Job Search',
-      cards: [
-        searchFilters('jobSkill', 'jobLocation', 'jobAvailability', 'Search Jobs'),
-        {
-          title: 'Available Jobs',
-          type: 'list',
-          items: [
-            { text: 'Construction Worker - New York City (Full-time)', actions: ['Apply'] },
-            { text: 'Plumber - Los Angeles (Contract)', actions: ['Apply'] },
-            { text: 'Electrician - Chicago (Part-time)', actions: ['Apply'] },
-          ],
-        },
-      ],
-    },
+    // The laborer "jobs" and "applications" sections are live components (pages/Dashboard/BrowseJobs.jsx and MyApplications.jsx).
     skills: {
       title: 'Training and Skill Enhancement',
       cards: [
@@ -94,21 +80,6 @@ export const DASHBOARD_CONTENT = {
           items: [
             { text: 'Green Energy Installation Training', actions: ['Apply'] },
             { text: 'Construction Management Fundamentals', actions: ['Apply'] },
-          ],
-        },
-      ],
-    },
-    applications: {
-      title: 'Job Application Tracking',
-      cards: [
-        {
-          title: 'Your Applications',
-          type: 'table',
-          columns: ['Job Title', 'Company', 'Status', 'Applied Date'],
-          rows: [
-            { cells: ['Construction Worker', 'ABC Company', 'Pending', '2023-05-01'] },
-            { cells: ['Plumber', 'XYZ Plumbing', 'Interviewed', '2023-04-15'] },
-            { cells: ['Electrician', 'City Power Co.', 'Rejected', '2023-03-30'] },
           ],
         },
       ],
@@ -179,21 +150,7 @@ export const DASHBOARD_CONTENT = {
         },
       ],
     },
-    applications: {
-      title: 'Application Management',
-      cards: [
-        {
-          title: 'Recent Applications',
-          type: 'table',
-          columns: ['Applicant Name', 'Job Title', 'Status', 'Actions'],
-          rows: [
-            { cells: ['John Smith', 'Carpenter', 'New'], actions: ['View', 'Shortlist', 'Reject'] },
-            { cells: ['Jane Doe', 'Plumber', 'Shortlisted'], actions: ['View', 'Interview', 'Reject'] },
-            { cells: ['Mike Johnson', 'Electrician', 'Interviewed'], actions: ['View', 'Hire', 'Reject'] },
-          ],
-        },
-      ],
-    },
+    // The contractor "applications" section is a live component (pages/Dashboard/Applicants.jsx).
     saved: {
       title: 'Hiring History',
       cards: [
