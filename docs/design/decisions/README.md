@@ -27,7 +27,14 @@ What gets easier, what gets harder, what we must remember later.
 | [003 Reference, not embed](003-reference-not-embed.md) | accepted |
 | [004 Unique index for duplicate applications](004-unique-index-for-duplicate-applications.md) | accepted |
 | [005 Cascade deletes via middleware](005-cascade-deletes-via-middleware.md) | accepted |
-| [006 Temporary identity until Phase 3](006-temporary-identity-until-phase-3.md) | accepted (temporary) |
+| [006 Temporary identity until Phase 3](006-temporary-identity-until-phase-3.md) | superseded by 010 and 012 |
 | [007 Allowlist the fields a client may change](007-allowlist-patch-fields.md) | accepted |
+| [008 Separate User collection](008-separate-user-collection.md) | accepted |
+| [009 bcryptjs for password hashing](009-bcryptjs-password-hashing.md) | accepted |
+| [010 Bearer token kept in localStorage](010-bearer-token-in-localstorage.md) | accepted |
+| [011 Load the user from the database on each request](011-load-user-on-each-request.md) | accepted |
+| [012 Allowlist writable fields and route guards](012-allowlist-writable-fields-and-route-guards.md) | accepted |
+| [013 Store only the last 4 Aadhaar digits](013-store-only-last-4-aadhaar-digits.md) | accepted |
+| [014 zod validation at the API boundary](014-zod-validation-at-the-boundary.md) | accepted |
 
-Records 001 and 002 were written after the fact from existing code. Records 003 to 007 were written together with the Phase 2 code.
+Records 001 and 002 were written after the fact from existing code. Records 003 to 007 were written with the Phase 2 code, and 008 to 014 with the Phase 3 code.

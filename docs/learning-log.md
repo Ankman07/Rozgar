@@ -103,7 +103,49 @@ Jobs, laborers and contractors were unconnected, so the app could not say who po
 
 ## Phase 3: Authentication, roles and validation
 
-Not started.
+Commits: `1c8fd99`, `9d4bd7f`, `27c45f7`, `b54e96b`, `10be479`, `a518011`, `accd00a`, plus the commit that added the documentation, decision records 008 to 014 and this entry.
+
+**What I built**
+- Accounts: `POST /api/auth/register`, `login` and `GET /api/auth/me`, a `User` collection, bcrypt password hashing and signed login tokens (JWT).
+- `requireAuth`, `requireRole` and `requireOwner`, and rules for every route (public, any logged-in user, the owner, a role, or an admin).
+- zod validation for every request body, `helmet`, a 10 KB body limit, and CORS limited to `CORS_ORIGIN`.
+- A locked-down CRUD factory: per-resource lists of writable fields and per-route guards. The two profile `POST` routes were removed.
+- Only the last 4 Aadhaar digits are stored, and PAN is excluded from queries by default.
+- Frontend: a real login, a one-request signup with the API's field errors shown beside the inputs, an `AuthContext`, a `ProtectedRoute`, and a Logout button. The Phase 2 "acting as" selects were removed.
+- 48 unit tests (no database), 7 decision records (008 to 014), and an updated architecture document.
+
+**Why it was needed**
+In Phase 2 anyone could do anything: the caller named who they were in the request body, any schema field could be written, and Aadhaar and PAN were stored and returned in full. The app cannot be shown to anyone, or deployed, in that state.
+
+**How it works**
+At login the server checks the password with bcrypt and returns a token that carries only the user id and role. On each later request `requireAuth` verifies the token (HS256 only) and loads the user from the database. Then a role or ownership check decides: 401 if the caller is unknown, 403 if known but not allowed. The body is validated and reduced to the writable fields. The server sets identity itself (`postedBy`, the applicant) from the logged-in user.
+
+**The design questions, answered from what I ran**
+1. *401 versus 403.* 401: `GET /api/auth/me` with no token, a garbage token, an expired token, or an unsigned `alg: none` token. 403: a laborer calling `POST /api/jobs`, or laborer B reading laborer A's applications (both logged in, neither allowed).
+2. *Separate `User` collection.* One login for every role, and an admin needs no profile. I used `refPath` with a `profileModel` field so `profile` can point at either collection; storing only the role and choosing the model in code would also work but cannot be populated without branching.
+3. *Hash, not encrypt; the cost factor.* Measured here with bcryptjs: cost 10 took 114 ms, 12 took 449 ms, 14 took 1819 ms (median of 5). A higher cost slows an attacker and every login equally. If logins got slow under load I would consider native bcrypt and rate limiting before lowering the cost much. Two hashes of the same password differed (tested), which is the salt.
+4. *User enumeration.* The wrong-password and unknown-email responses were byte-identical, and over 10 requests each the medians were 446 ms and 438 ms with overlapping ranges, so I saw no noticeable difference. The dummy compare keeps the unknown-email path as slow as a real one. I did not measure the path without it, so I can say what it prevents (a fast answer that reveals the email is unknown) but not how big the gap would have been.
+5. *If the secret leaks, and why pin the algorithm.* Anyone with the secret can forge a token for any user, including an admin, until it changes. Pinning HS256 means a token that names another algorithm is rejected: my tests confirm that an unsigned `alg: none` token and an HS512 token both fail, and so does a payload that was edited after signing.
+6. *Where the token lives.* A Bearer token in `localStorage`: simple and works across domains, but any injected script can read it. An httpOnly cookie hides it from scripts but needs CSRF protection and cross-site cookie settings. No refresh tokens and no revocation yet.
+7. *Loading the user each time.* One query by id per request. Observed: after a user was deleted, the same token got 401 immediately.
+8. *Identity from the token (IDOR).* Demonstrated on a scratch copy of the Phase 2 code: Alice sent Bob's id in the body and got a 201, and Bob then had an application he never made. On the new code Alice sent Bob's id in the body and the application belonged to Alice. Anyone could also list every laborer's record and reassign a job's `postedBy` on the old code.
+9. *Allowlist.* A job `PATCH` with `postedBy`, `status` and `hacker` changed only `status`. A `PATCH` with only unknown fields got 400.
+10. *Data minimization.* After registering with a 12-digit Aadhaar number, the stored document had `aadhaarLast4` and no `aadhaar` field, and the full number appeared nowhere in it. I have not verified the current rules on handling these numbers.
+11. *Validation at the boundary.* A bad PAN came back as `{ field: "profile.pan" }`, a password of 80 characters and `role: "admin"` were both refused, an 11 KB body got 413, a request from `http://evil.example` got no CORS header, and `helmet` headers were present.
+12. *Known gap.* There is no rate limiting. I did not try a brute-force attack, so that gap is stated, not measured.
+
+**Alternatives I considered**
+- Credentials on each profile model, native `bcrypt` or `argon2` instead of bcryptjs, an httpOnly cookie, trusting token claims without loading the user, ownership checks inside each handler, and a policy library. Each is covered in its decision record.
+
+**Mistakes and what they taught**
+- The tasks are not independent. The auth endpoints needed `requireAuth` (Task 5) and the validation schemas (Task 4), and the CRUD lockdown (Task 6) cannot be switched on without the route rules (Task 5). I committed in a different order from the numbering and put Tasks 5 and 6 in one commit. Lesson: plan commits around what can run, not around the checklist.
+- I expected a bad token in the browser to send me to login when I opened "Job Posting". It did not, because that screen only calls a public route that ignores the token. The redirect did happen on "Application Management", which needs a valid token. My expectation was wrong, not the code.
+- The old signup label said "Aadhaar Number or Labor Card Number", but the API now accepts only a 12-digit Aadhaar number, so a labor card number would be rejected. I changed the label and did not add a way to enter one.
+- To keep the real login honest I removed the simulated mobile-OTP tab and the "Forgot password" alerts, since neither did anything real. That removes screens, which you may want back as real features in a later phase.
+- Error `details` for a rule that spans the whole body (for example "send at least one field") come back with an empty `field`. It works, but it is a rough edge.
+
+**Interview question:** Why does a login endpoint return the same message for an unknown email and a wrong password, and still hash something when the email is unknown?
+**Answer:** Different messages or different response times would let an attacker find out which emails have accounts (user enumeration). The same message hides it in the body, and comparing against a dummy bcrypt hash hides it in the timing.
 
 ## Phase 4: Search, filter and pagination
 

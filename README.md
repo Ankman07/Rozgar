@@ -7,13 +7,15 @@ A MERN app where laborers look for work and contractors post jobs.
 
 ## What it does
 
-- Laborer signup (3 steps) and contractor signup (2 steps), saved to MongoDB through the API
+- Accounts: register as a laborer (3 steps) or contractor (2 steps), log in with email and password, log out
+- Signed login tokens (JWT), role checks (laborer, contractor, admin) and ownership checks on the API
+- Input validation on every write, and only the last 4 digits of an Aadhaar number are stored
 - Contractor job postings with create, read, update (open/close) and delete
 - Laborers browse open jobs and apply once per job; contractors see applicants per job and accept or reject them
-- A dashboard with laborer and contractor views (the sections other than job postings use mock data)
-- A notifications page
-- An admin page with a line chart (mock data)
-- A landing page and a simulated login (OTP and username/password tabs, no real authentication)
+- A dashboard with laborer and contractor views (the sections other than jobs and applications use mock data)
+- A notifications page (mock data)
+- An admin page with a line chart (mock data). Admin accounts are made by hand for local development; there are no admin features yet
+- A landing page
 
 ## Tech stack
 
@@ -24,6 +26,8 @@ A MERN app where laborers look for work and contractors post jobs.
 | Charts | chart.js, react-chartjs-2 | Admin analytics chart |
 | Backend | Node 20+, Express 5 | REST API |
 | Database | MongoDB 7, Mongoose 8 | Storage, schemas and validation |
+| Auth | jsonwebtoken, bcryptjs | Signed login tokens, password hashing |
+| Validation and headers | zod, helmet | Request body validation, security headers |
 
 ## Architecture
 
@@ -36,8 +40,8 @@ flowchart LR
 
 - **React (Vite):** renders the pages and calls the API with `fetch` (`frontend/src/services/api.js`).
 - **`/api` proxy:** in development Vite forwards `/api` requests to `http://localhost:5000`, so no CORS setup is needed.
-- **Express:** routes requests, parses JSON and turns errors into 400, 404 or 500 responses.
-- **Mongoose:** defines the Laborer, Contractor and Job schemas and validates data before it is saved.
+- **Express:** routes requests, checks the login token and the caller's role, validates the body, and turns errors into JSON error responses.
+- **Mongoose:** defines the User, Laborer, Contractor, Job and Application schemas and validates data before it is saved.
 - **MongoDB:** stores the documents.
 
 ## Run it locally
@@ -47,6 +51,12 @@ Requires Node 20+ and Docker (or any MongoDB you can reach).
 ```bash
 docker run -d -p 27017:27017 --name rozgar-mongo mongo:7
 cp backend/.env.example backend/.env
+```
+
+Edit `backend/.env` and replace the `JWT_SECRET` placeholder with a random value of at least 32 characters. The API refuses to start without one. Generate it with:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 ```
 
 Start the API:
@@ -72,33 +82,50 @@ npm run dev
 
 `GET /api/health` returns `{"status":"ok"}`.
 
-The same five routes exist for `laborers`, `contractors` and `jobs`. The table uses `jobs` as the example.
-
-| CRUD | Method + URL | Success | Errors |
-| --- | --- | --- | --- |
-| Create | `POST /api/jobs` | 201 + new document | 400 validation |
-| Read all | `GET /api/jobs` | 200 + array | |
-| Read one | `GET /api/jobs/:id` | 200 + document | 400 bad id, 404 |
-| Update | `PATCH /api/jobs/:id` | 200 + updated document | 400, 404 |
-| Delete | `DELETE /api/jobs/:id` | 204, no body | 400, 404 |
-
-Jobs belong to a contractor, and laborers apply to jobs. These extra routes exist:
+### Accounts
 
 | Method + URL | Body | Success | Errors |
 | --- | --- | --- | --- |
-| `GET /api/contractors/:contractorId/jobs` | | 200 + that contractor's jobs, newest first | 400 bad id, 404 contractor |
-| `POST /api/jobs/:jobId/applications` | `{ laborer, message? }` | 201 + application | 400 bad id, validation or closed job, 404 job or laborer, 409 already applied |
-| `GET /api/jobs/:jobId/applications` | | 200 + applications with the laborer's name, skills and location | 400, 404 job |
-| `GET /api/laborers/:laborerId/applications` | | 200 + applications with job info and company name | 400, 404 laborer |
-| `PATCH /api/applications/:id` | `{ status }` (`accepted` or `rejected`) | 200 + updated application | 400, 404 |
-| `DELETE /api/applications/:id` | | 204, no body | 400, 404 |
+| `POST /api/auth/register` | `{ email, password, role, profile }` (`role` is `laborer` or `contractor`) | 201 + `{ token, user }` | 400 validation, 409 email taken |
+| `POST /api/auth/login` | `{ email, password }` | 200 + `{ token, user }` | 400 validation, 401 invalid email or password |
+| `GET /api/auth/me` | | 200 + `{ user, profile }` | 401 |
 
-Creating a job requires `postedBy` (a contractor id). `GET /api/jobs` returns each job with only the contractor's company name and operational location. Deleting a job deletes its applications, and deleting a contractor deletes their jobs and those applications.
+Send the token on later requests as `Authorization: Bearer $TOKEN`. A token lasts 1 hour and cannot be revoked before then; logging out only discards it on the client. Status codes: **401** means the caller is not logged in (no, bad or expired token), **403** means they are logged in but not allowed.
 
-There is no authentication yet, so `laborer` and `postedBy` are sent in the request body as a stand-in for the logged-in user (Phase 3).
+```bash
+curl -X POST localhost:5000/api/auth/register -H "Content-Type: application/json" \
+  -d '{"email":"ravi@example.com","password":"correct horse","role":"laborer","profile":{"name":"Ravi","currentLocation":"Pune"}}'
+TOKEN=<the token from the response>
+curl localhost:5000/api/auth/me -H "Authorization: Bearer $TOKEN"
+```
+
+### Who may call what
+
+Laborers, contractors and jobs have the usual five CRUD routes, and applications have five more (see [backend/README.md](backend/README.md) for bodies, errors and a curl example for each). Profiles are created by register, so there is no `POST` for laborers or contractors.
+
+| Route | Who may call it |
+| --- | --- |
+| `GET /api/jobs`, `GET /api/jobs/:id`, `GET /api/contractors/:contractorId/jobs` | anyone |
+| `POST /api/jobs` | a contractor (the owner is set from the login, never from the body) |
+| `PATCH /api/jobs/:id` | the contractor who posted the job |
+| `DELETE /api/jobs/:id` | the contractor who posted the job, or an admin |
+| `POST /api/jobs/:jobId/applications` | a laborer (the applicant is set from the login) |
+| `GET /api/jobs/:jobId/applications` | the contractor who posted the job, or an admin |
+| `GET /api/laborers/:laborerId/applications` | that laborer, or an admin |
+| `PATCH /api/applications/:id` | the contractor who owns the application's job |
+| `DELETE /api/applications/:id` | the laborer who made it, or an admin |
+| `GET /api/laborers`, `GET /api/contractors` | an admin |
+| `GET`, `DELETE /api/laborers/:id` and `/api/contractors/:id` | the owner, or an admin |
+| `PATCH /api/laborers/:id`, `PATCH /api/contractors/:id` | the owner |
+| `GET /api/health`, `POST /api/auth/register`, `POST /api/auth/login` | anyone |
+| `GET /api/auth/me` | any logged-in user |
+
+Writes accept only the fields a client may set, and anything else in the body is ignored. A body over 10 KB gets 413. Only the last 4 Aadhaar digits are stored. A contractor's PAN is never returned by the profile routes; the owner sees it in `GET /api/auth/me`. Deleting a job deletes its applications, deleting a contractor deletes their jobs, those applications and their login, and deleting a laborer deletes their login.
 
 ```mermaid
 erDiagram
+  USER ||--o| LABORER : "has profile"
+  USER ||--o| CONTRACTOR : "has profile"
   CONTRACTOR ||--o{ JOB : posts
   JOB ||--o{ APPLICATION : receives
   LABORER ||--o{ APPLICATION : submits
@@ -110,13 +137,16 @@ More detail and curl examples are in [backend/README.md](backend/README.md). The
 
 ```
 backend/                 Express + Mongoose REST API
-  src/models/            Mongoose schemas (Laborer, Contractor, Job)
-  src/controllers/       Generic CRUD handlers
-  src/routes/            Generic CRUD router
-  src/middleware/        404 and error handling
+  src/models/            Mongoose schemas (User, Laborer, Contractor, Job, Application)
+  src/controllers/       Generic CRUD handlers, auth and application handlers
+  src/routes/            Generic CRUD router, per-resource rules, ownership loaders
+  src/middleware/        Auth (login, role, ownership), validation, error handling
+  src/validation/        zod schemas for request bodies
+  src/utils/             Password hashing, tokens, writable-field allowlist, script guard
 frontend/                React + Vite app
+  src/auth/              Login session (AuthContext) and the one file that touches localStorage
   src/pages/             Home, Login, Signup, Dashboard, Notifications, Admin
-  src/components/        Shared UI (Button, Inputs, Table, ...)
+  src/components/        Shared UI (Button, Inputs, Table, ProtectedRoute, ...)
   src/layout/            Navbar, Header and other layout pieces
   src/services/          API client
   src/db/                Mock data used by the dashboard and admin pages
@@ -129,7 +159,7 @@ docs/                    Screenshots and demo media
 | --- | --- |
 | [x] | 1. Clean up and README |
 | [x] | 2. Relations and the application flow |
-| [ ] | 3. Authentication, roles and validation |
+| [x] | 3. Authentication, roles and validation |
 | [ ] | 4. Search, filter and pagination |
 | [ ] | 5. Redis caching and rate limiting |
 | [ ] | 6. Cloudflare Turnstile on signup and login |
@@ -139,9 +169,11 @@ docs/                    Screenshots and demo media
 ## What I learned / known limitations
 
 - This is a learning project for CRUD and REST with the MERN stack.
-- There is no authentication yet, so the API is open to anyone who can reach it.
-- Sensitive fields such as Aadhaar and PAN are stored as plain text and are not protected yet.
-- The caller names who they are (`laborer`, `postedBy`) in the request body, so anyone can act as anyone until Phase 3. These gaps are planned in the roadmap.
+- There is no rate limiting yet, so passwords can be guessed by brute force (Phase 5).
+- Tokens cannot be revoked before they expire (1 hour), and the frontend keeps the token in `localStorage`, which any injected script could read.
+- There is no email verification and no password reset.
+- PAN is stored in full (it is excluded from queries by default and shown only to its owner), and I have not verified the current rules on handling Aadhaar and PAN numbers. Keeping only the last 4 Aadhaar digits is the safe default.
+- Admin accounts are made by hand in a local database shell, and there are no admin features yet.
 
 ## Design and learning
 

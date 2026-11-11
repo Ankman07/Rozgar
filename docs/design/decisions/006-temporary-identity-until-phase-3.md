@@ -1,5 +1,5 @@
 # 006. Temporary identity until Phase 3
-Status: accepted (temporary, to be superseded in Phase 3)
+Status: superseded by 010 and 012
 Date: 2026-11-11
 
 ## Context
