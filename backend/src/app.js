@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
 import crudRouter from './routes/crudRouter.js';
 import Laborer from './models/Laborer.js';
 import Contractor from './models/Contractor.js';
@@ -10,8 +11,12 @@ import { notFound, errorHandler } from './middleware/errorHandler.js';
 
 const app = express();
 
-app.use(cors()); // allow the React dev server to call the API
-app.use(express.json()); // parse JSON request bodies into req.body
+// Only the listed browser origins may call the API from a page (the Vite dev server by default).
+const allowedOrigins = (process.env.CORS_ORIGIN ?? 'http://localhost:5173').split(',').map((origin) => origin.trim());
+
+app.use(helmet()); // safe default security headers
+app.use(cors({ origin: allowedOrigins }));
+app.use(express.json({ limit: '10kb' })); // parse JSON bodies; nothing in this app needs more than 10 KB
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 

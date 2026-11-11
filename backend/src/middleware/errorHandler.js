@@ -19,6 +19,10 @@ export const errorHandler = (err, req, res, next) => {
     const fields = Object.keys(err.keyValue ?? {}).join(' + ');
     return res.status(409).json({ error: `Already exists: a record with the same ${fields} is already saved` });
   }
+  if (err.type === 'entity.too.large') {
+    // The body is over the express.json limit (see app.js).
+    return res.status(413).json({ error: 'Request body is too large' });
+  }
   if (err.type === 'entity.parse.failed') {
     return res.status(400).json({ error: 'Request body is not valid JSON' });
   }
