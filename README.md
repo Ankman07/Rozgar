@@ -9,6 +9,7 @@ A MERN app where laborers look for work and contractors post jobs.
 
 - Laborer signup (3 steps) and contractor signup (2 steps), saved to MongoDB through the API
 - Contractor job postings with create, read, update (open/close) and delete
+- Laborers browse open jobs and apply once per job; contractors see applicants per job and accept or reject them
 - A dashboard with laborer and contractor views (the sections other than job postings use mock data)
 - A notifications page
 - An admin page with a line chart (mock data)
@@ -81,7 +82,29 @@ The same five routes exist for `laborers`, `contractors` and `jobs`. The table u
 | Update | `PATCH /api/jobs/:id` | 200 + updated document | 400, 404 |
 | Delete | `DELETE /api/jobs/:id` | 204, no body | 400, 404 |
 
-More detail and curl examples are in [backend/README.md](backend/README.md).
+Jobs belong to a contractor, and laborers apply to jobs. These extra routes exist:
+
+| Method + URL | Body | Success | Errors |
+| --- | --- | --- | --- |
+| `GET /api/contractors/:contractorId/jobs` | | 200 + that contractor's jobs, newest first | 400 bad id, 404 contractor |
+| `POST /api/jobs/:jobId/applications` | `{ laborer, message? }` | 201 + application | 400 bad id, validation or closed job, 404 job or laborer, 409 already applied |
+| `GET /api/jobs/:jobId/applications` | | 200 + applications with the laborer's name, skills and location | 400, 404 job |
+| `GET /api/laborers/:laborerId/applications` | | 200 + applications with job info and company name | 400, 404 laborer |
+| `PATCH /api/applications/:id` | `{ status }` (`accepted` or `rejected`) | 200 + updated application | 400, 404 |
+| `DELETE /api/applications/:id` | | 204, no body | 400, 404 |
+
+Creating a job requires `postedBy` (a contractor id). `GET /api/jobs` returns each job with only the contractor's company name and operational location. Deleting a job deletes its applications, and deleting a contractor deletes their jobs and those applications.
+
+There is no authentication yet, so `laborer` and `postedBy` are sent in the request body as a stand-in for the logged-in user (Phase 3).
+
+```mermaid
+erDiagram
+  CONTRACTOR ||--o{ JOB : posts
+  JOB ||--o{ APPLICATION : receives
+  LABORER ||--o{ APPLICATION : submits
+```
+
+More detail and curl examples are in [backend/README.md](backend/README.md). The counts of models and endpoints are in [docs/metrics.md](docs/metrics.md).
 
 ## Project structure
 
@@ -105,7 +128,7 @@ docs/                    Screenshots and demo media
 | Done | Phase |
 | --- | --- |
 | [x] | 1. Clean up and README |
-| [ ] | 2. Relations and the application flow |
+| [x] | 2. Relations and the application flow |
 | [ ] | 3. Authentication, roles and validation |
 | [ ] | 4. Search, filter and pagination |
 | [ ] | 5. Redis caching and rate limiting |
@@ -118,7 +141,7 @@ docs/                    Screenshots and demo media
 - This is a learning project for CRUD and REST with the MERN stack.
 - There is no authentication yet, so the API is open to anyone who can reach it.
 - Sensitive fields such as Aadhaar and PAN are stored as plain text and are not protected yet.
-- Jobs are not linked to the contractor who posted them yet. These gaps are planned in the roadmap.
+- The caller names who they are (`laborer`, `postedBy`) in the request body, so anyone can act as anyone until Phase 3. These gaps are planned in the roadmap.
 
 ## Design and learning
 
