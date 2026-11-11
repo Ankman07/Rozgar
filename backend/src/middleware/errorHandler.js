@@ -14,6 +14,11 @@ export const errorHandler = (err, req, res, next) => {
     // e.g. /api/laborers/not-an-id
     return res.status(400).json({ error: `Invalid ${err.path}: ${err.value}` });
   }
+  if (err.code === 11000) {
+    // A unique index rejected the write (e.g. applying to the same job twice).
+    const fields = Object.keys(err.keyValue ?? {}).join(' + ');
+    return res.status(409).json({ error: `Already exists: a record with the same ${fields} is already saved` });
+  }
   if (err.type === 'entity.parse.failed') {
     return res.status(400).json({ error: 'Request body is not valid JSON' });
   }
