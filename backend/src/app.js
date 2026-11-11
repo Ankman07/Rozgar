@@ -6,6 +6,7 @@ import Laborer from './models/Laborer.js';
 import Contractor from './models/Contractor.js';
 import Job from './models/Job.js';
 import applicationRouter from './routes/applicationRouter.js';
+import authRouter from './routes/authRouter.js';
 import { listByContractor, CONTRACTOR_PUBLIC_FIELDS } from './controllers/jobs.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 
@@ -19,6 +20,8 @@ app.use(cors({ origin: allowedOrigins }));
 app.use(express.json({ limit: '10kb' })); // parse JSON bodies; nothing in this app needs more than 10 KB
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
+
+app.use('/api/auth', authRouter); // register, login, me
 
 // Each resource gets the five REST routes: GET /, GET /:id, POST /, PATCH /:id, DELETE /:id
 app.use('/api/laborers', crudRouter(Laborer));
