@@ -64,7 +64,42 @@ The `sed` slip in Phase 1 showed that rules written only in a chat prompt are fo
 
 ## Phase 2: Relations and the application flow
 
-Not started.
+Commits: `3f4e384`, `49dbb80`, `0a04d0d`, `347239c`, `d2d46d3`, `909dcfc`, plus the commit that added the design records and this entry.
+
+**What I built**
+- `Job.postedBy` references the contractor who posted the job; `GET /api/jobs` returns only the contractor's company name and operational location.
+- An `Application` model (laborer, job, status, message) with a unique index on laborer and job, and endpoints to apply, list applicants, list a laborer's applications, accept or reject, and delete.
+- Cascade deletes: deleting a job removes its applications; deleting a contractor removes their jobs and those applications.
+- Frontend: a "Posting as" select on job postings, a Browse Jobs section with an "Applying as" select and Apply buttons, a laborer applications list, and a contractor view of applicants with Accept and Reject. Both selects live in one `ActingAs` component.
+- A 409 mapping in the error handler, README endpoint docs, and `docs/metrics.md` (4 models, 4 resources, 22 endpoints, counted from the code).
+
+**Why it was needed**
+Jobs, laborers and contractors were unconnected, so the app could not say who posted a job or who applied. The application flow is the core of the product, and it is where the project teaches references, `populate`, unique indexes and nested routes.
+
+**How it works**
+`populate` replaces a stored id with fields from the other collection. The jobs list runs two queries: `jobs.find`, then one `contractors.find` with `_id: { $in: [...] }` and a projection of only the selected fields. The application endpoints are checked in order (job exists, job open, laborer given and exists) and then call `Application.create`, copying only the allowed fields. The unique index rejects a repeat with a duplicate-key error (code 11000), which the error middleware turns into a 409. Delete hooks run after `findOneAndDelete` and remove the children.
+
+**The design questions, answered from what I ran**
+1. *Reference, not embed.* Contractor details are shared and change, so jobs store an id. What `populate` actually runs: with debug logging on, a list of 3 jobs from 2 contractors produced exactly two queries, with the second using `$in` on both contractor ids. It is one query per populated path, not one per job.
+2. *What breaks if `applicants` were an array inside Job?* From reasoning, not tested: the array has no upper bound and a document is capped at 16 MB; a laborer's own application list would need a search inside every job's array; and every status change would update a growing parent document.
+3. *Duplicates without the index.* Observed: two simultaneous identical applications both ran `jobs.findOne`, `laborers.findOne` and `insertOne` before either finished, so a code-level check would have passed both. With the index, one request got 201, the other 409, and one document was stored. I did not remove the index to reproduce the actual duplicate. The sequence without it is: request A checks (none found), request B checks (none found), A inserts, B inserts.
+4. *Route shape.* Create and list nest under the parent (`/jobs/:jobId/applications`) because an application cannot exist without a job. Update and delete use `/applications/:id` because the id already identifies it.
+5. *Limited populate fields.* Observed: the job list showed only `_id`, `companyName` and `operationalLocation` for the contractor, with no PAN or contact details.
+6. *Allowlist.* Observed: a PATCH that also sent `job` and `laborer` changed only `status`. Sending `banana` or `pending` returned 400.
+7. *Cascade limits.* Observed: after deleting a job its application list was empty, and after deleting a contractor their jobs returned 404. The limits are from reading and design, not from failure tests: the hook only fires for `findOneAndDelete`, and it is not transactional. A laborer delete does not cascade at all.
+8. *Temporary identity.* The body ids work for a demo and are unsafe, because the client can claim to be anyone. Each use is marked `TODO(phase-3)`.
+
+**Alternatives I considered**
+- Embedding contractor details or applications (rejected above), a check-then-insert instead of an index, soft delete or transactions instead of delete hooks, and a separate controller for contractor jobs versus one more generic hook (I used a small `populate` option on the generic controller and one extra handler).
+
+**Mistakes and what they taught**
+- I wrote all the code before I could run it, because no MongoDB was available until Docker was started. When I did run it, all 13 curl steps and the browser flow matched the plan, but that was luck as much as care: the first live run is where mistakes normally show up.
+- Making `postedBy` required in the first commit meant the old frontend job form got a 400 until the frontend commit (`d2d46d3`), so that intermediate commit is not a working app. Splitting by layer is tidy but leaves a broken step in between.
+- While reviewing the diff, before running anything, I saw that the status toggle swapped the updated job (an unpopulated PATCH reply) into the list, which would have dropped the company name. I changed it to merge only `status`. This was caught in review, not by a test.
+- Reading my own cascade code afterwards, I noticed a laborer delete leaves applications behind. I documented it instead of widening the phase.
+
+**Interview question:** How do you stop a user from applying to the same job twice?
+**Answer:** Put a unique compound index on the pair (laborer, job) and handle the duplicate-key error as a 409. A check before inserting can pass for two simultaneous requests, so only the database can guarantee it.
 
 ## Phase 3: Authentication, roles and validation
 

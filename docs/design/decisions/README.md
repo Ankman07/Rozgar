@@ -24,5 +24,10 @@ What gets easier, what gets harder, what we must remember later.
 | --- | --- |
 | [001 Monorepo with frontend and backend folders](001-monorepo-frontend-backend.md) | accepted |
 | [002 Generic CRUD factory](002-generic-crud-factory.md) | accepted |
+| [003 Reference, not embed](003-reference-not-embed.md) | accepted |
+| [004 Unique index for duplicate applications](004-unique-index-for-duplicate-applications.md) | accepted |
+| [005 Cascade deletes via middleware](005-cascade-deletes-via-middleware.md) | accepted |
+| [006 Temporary identity until Phase 3](006-temporary-identity-until-phase-3.md) | accepted (temporary) |
+| [007 Allowlist the fields a client may change](007-allowlist-patch-fields.md) | accepted |
 
-Records 003 to 006 (reference not embed, unique index for duplicate applications, cascade deletes, temporary identity) are to be written when Phase 2 lands, because the code they describe does not exist yet.
+Records 001 and 002 were written after the fact from existing code. Records 003 to 007 were written together with the Phase 2 code.

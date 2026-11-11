@@ -16,7 +16,7 @@ Functional (the target, not the current state):
 - Contractors register, post and manage jobs, and review applicants.
 - An admin reviews activity.
 
-Today in the code: laborer and contractor registration and contractor job posting (create, read, update status, delete) work against the API. Job search, applications, applicant review and the admin page are screens with mock data only, with no API behind them.
+Today in the code: laborer and contractor registration, contractor job posting (create, read, update status, delete), laborers browsing open jobs and applying once per job, laborers tracking their applications, and contractors accepting or rejecting applicants all work against the API. Job search and filtering, the admin page and the other dashboard sections are screens with mock data only, with no API behind them.
 
 Non-functional (these drive the design):
 
@@ -51,23 +51,13 @@ flowchart LR
 
 ## 4. Data model
 
-### Today
-
-Three independent collections. Nothing references anything else yet.
+Four collections. A job references the contractor who posted it, and an application references a laborer and a job.
 
 ```mermaid
 erDiagram
-  LABORER {
-    string name
-    number age
-    string gender
-    string contact
-    string aadhaar
-    string education
-    string skills
-    string currentLocation
-    string language
-  }
+  CONTRACTOR ||--o{ JOB : posts
+  JOB ||--o{ APPLICATION : receives
+  LABORER ||--o{ APPLICATION : submits
   CONTRACTOR {
     string companyName
     string businessType
@@ -83,37 +73,46 @@ erDiagram
     string payScale
     string location
     string status
+    ObjectId postedBy
+  }
+  APPLICATION {
+    ObjectId laborer
+    ObjectId job
+    string status
+    string message
+  }
+  LABORER {
+    string name
+    number age
+    string gender
+    string contact
+    string aadhaar
+    string education
+    string skills
+    string currentLocation
+    string language
   }
 ```
 
-All three also have `createdAt` and `updatedAt` from `timestamps: true`. `skills` is a single comma-separated string in both Laborer and Job. `Contractor.jobPosting` is a plain string, not a link to a Job. A Job does not know which contractor posted it.
+All four also have `createdAt` and `updatedAt` from `timestamps: true`. `skills` is a single comma-separated string in both Laborer and Job. `Contractor.jobPosting` is a leftover plain string and is not used by the job flow.
 
-### Planned (Phase 2)
+Modelling choices (see the decision records for the reasoning and trade-offs):
 
-```mermaid
-erDiagram
-  CONTRACTOR ||--o{ JOB : posts
-  JOB ||--o{ APPLICATION : receives
-  LABORER ||--o{ APPLICATION : submits
-```
-
-Modelling choices this design makes:
-
-- **Job references Contractor (does not embed it):** contractor details are shared by many jobs and change over time. Embedding would duplicate them and let copies drift apart. Cost: reading a job needs a `populate` (an extra query), which is why we limit populated fields.
-- **Application is its own collection (not an array inside Job):** the number of applicants per job is unbounded, so an embedded array could grow without limit and hit MongoDB's 16 MB document cap. Applications are also queried from two directions (by job for contractors, by laborer for laborers) and change status independently, so separate documents avoid rewriting a large parent document.
-- **Unique compound index on `(laborer, job)`:** the database, not the application code, guarantees one application per laborer per job. Checking in code first has a race condition when two requests arrive together. The duplicate-key error (code 11000) will be translated to HTTP 409.
-- **Planned indexes:** `postedBy` on Job (list a contractor's jobs), a text index on job title, description and skills (Phase 4), and compound indexes for common filters. Indexes speed reads and slow writes, so Phase 4 uses `explain()` to prove each one is used. Today the only index on each collection is the default one on `_id`.
+- **Job references Contractor (does not embed it):** contractor details are shared by many jobs and change over time. Embedding would duplicate them and let copies drift apart. Cost: reading a job needs a `populate`, which is one extra query (observed: `GET /api/jobs` runs `jobs.find` and then one `contractors.find` with `$in`), so only public fields are populated. See [003](decisions/003-reference-not-embed.md).
+- **Application is its own collection (not an array inside Job):** the number of applicants per job is unbounded, so an embedded array could grow without limit and hit MongoDB's 16 MB document cap. Applications are also queried from two directions (by job for contractors, by laborer for laborers) and change status independently.
+- **Unique compound index on `(laborer, job)`:** the database, not the application code, guarantees one application per laborer per job. A check in code first has a race: observed with two simultaneous requests, both passed the checks and only the index stopped the second. The duplicate-key error (code 11000) becomes HTTP 409. See [004](decisions/004-unique-index-for-duplicate-applications.md).
+- **Cascade deletes in Mongoose middleware:** deleting a job deletes its applications, and deleting a contractor deletes their jobs and those applications. Not transactional. See [005](decisions/005-cascade-deletes-via-middleware.md).
+- **Indexes today:** `_id` on each collection, `postedBy` on Job (lists a contractor's jobs), and the unique `(laborer, job)` index on Application, which also serves "applications of one laborer".
+- **Planned indexes:** a text index on job title, description and skills (Phase 4), and compound indexes for common filters. Indexes speed reads and slow writes, so Phase 4 uses `explain()` to prove each one is used.
 
 ## 5. API design
 
-What the code does today, and what is planned:
-
-- **Nouns, not verbs:** resources are `laborers`, `contractors`, `jobs` today, and `applications` in Phase 2. HTTP methods carry the action.
-- **Nested routes where the child cannot exist without the parent** (planned: `/jobs/:jobId/applications`), and flat routes for operations on one record by id (`/applications/:id`). This keeps URLs short and avoids three-level nesting. Today every route is flat: `/api/<resource>` and `/api/<resource>/:id`.
-- **PATCH, not PUT,** for updates: clients send only the fields that change. Implemented with `findByIdAndUpdate` and `runValidators: true`, so schema rules are re-checked.
-- **Status codes carry meaning.** Implemented today: 201 created, 204 deleted, 400 bad input (validation, invalid id, invalid JSON), 404 not found, 500 for anything unexpected. Planned: 401 and 403 for auth (Phase 3), 409 conflict for a duplicate application (Phase 2).
+- **Nouns, not verbs:** resources are `laborers`, `contractors`, `jobs`, `applications`. HTTP methods carry the action.
+- **Nested routes where the child cannot exist without the parent, flat routes for one record by id:** creating and listing applications go through the job (`POST` and `GET /api/jobs/:jobId/applications`) and the laborer (`GET /api/laborers/:laborerId/applications`), and a contractor's jobs through `GET /api/contractors/:contractorId/jobs`. Updating and deleting use `/api/applications/:id`, because the id already identifies the record. This keeps URLs short and avoids three-level nesting. Everything else is flat: `/api/<resource>` and `/api/<resource>/:id`.
+- **PATCH, not PUT,** for updates: clients send only the fields that change. The generic update uses `findByIdAndUpdate` with `runValidators: true`. `PATCH /api/applications/:id` accepts only `status` (see [007](decisions/007-allowlist-patch-fields.md)).
+- **Status codes carry meaning.** Implemented: 201 created, 204 deleted, 400 bad input (validation, invalid id, invalid JSON, closed job), 404 not found, 409 conflict (duplicate application), 500 for anything unexpected. Planned: 401 and 403 for auth (Phase 3).
 - **Centralised error handling:** handlers throw and one middleware (`backend/src/middleware/errorHandler.js`) converts errors to JSON responses of the form `{ "error": "..." }`. Express 5 forwards errors from async handlers automatically, so handlers contain no try/catch. Reason: a consistent error shape and no copy-pasted try/catch.
-- **Pagination (Phase 4):** `GET /api/<resource>` currently returns every document, newest first. The plan is limit and page, because it is simple and fits a UI with page numbers. Cost: skipping gets slow on deep pages, and results can shift if data changes between requests. Cursor-based pagination is the alternative if that becomes a problem.
+- **Pagination (Phase 4):** `GET` list endpoints currently return every document, newest first. The plan is limit and page, because it is simple and fits a UI with page numbers. Cost: skipping gets slow on deep pages, and results can shift if data changes between requests. Cursor-based pagination is the alternative if that becomes a problem.
 
 ## 6. Cross-cutting concerns
 
@@ -129,17 +128,18 @@ What the code does today, and what is planned:
 | Configuration | Environment variables (`MONGODB_URI`, `PORT`, `VITE_API_URL`) | done |
 | Deployment | Hosted frontend, API and database | 8 |
 
-Testing today: only the destructive-script guard (`backend/src/utils/safety.test.js`) has tests. The API itself has none.
+Testing today: only the destructive-script guard (`backend/src/utils/safety.test.js`) has automated tests. The Phase 2 endpoints were checked by hand with curl and in the browser, and have no automated tests.
 
 ## 7. Known gaps and risks
 
-- **Mass assignment:** `create` calls `Model.create(req.body)` and `update` calls `findByIdAndUpdate(req.params.id, req.body, ...)` in `backend/src/controllers/crud.js`. Mongoose drops fields that are not in the schema, but every schema field is writable by anyone. For example, anyone can set a Job's `status` on create or change any record's fields. Phase 3 must add an allowlist of writable fields per resource, and Phase 2's `postedBy` must not be client-writable.
-- **No authentication or authorization:** every route is open. Anyone who can reach the API can read, change or delete any laborer, contractor or job.
+- **No authentication or authorization:** every route is open. Anyone who can reach the API can read, change or delete any laborer, contractor, job or application.
+- **Temporary identity:** `postedBy` (creating a job) and `laborer` (applying) come from the request body, so anyone can act as anyone. The frontend picks them with one `ActingAs` select. See [006](decisions/006-temporary-identity-until-phase-3.md). Phase 3 replaces both.
+- **Mass assignment (partly closed):** only `PATCH /api/applications/:id` uses an allowlist. The generic `create` and `update` in `backend/src/controllers/crud.js` pass `req.body` to Mongoose, so every schema field is writable. For example, `PATCH /api/jobs/:id` accepts `postedBy` and `status` from anyone (read from the code, not tested). Phase 3 must add an allowlist per resource.
 - **Identity numbers are exposed:** `GET /api/laborers` and `GET /api/contractors` return every field of every document, including `aadhaar` and `pan`, to anyone, and they are stored as plain text.
-- **No pagination:** list endpoints return the whole collection, which will not hold up at the assumed sizes.
+- **Deleting a laborer leaves their applications behind** (read from the code, not tested). The cascades cover jobs and contractors only.
+- **Cascade deletes are not transactional:** if the server crashes midway, some child records could remain. Transactions need a replica set. Acceptable for a learning project, and worth saying out loud.
+- **No pagination:** list endpoints return the whole collection, which will not hold up at the assumed sizes. The contractor "Application Management" screen sends one request per job.
 - **CORS allows every origin** (see section 3).
-- **Cascade deletes (Phase 2) will not be transactional:** if the server crashes midway, some child records could remain. Transactions need a replica set. Acceptable for a learning project, and worth saying out loud.
-- **Temporary identity (Phase 2):** until Phase 3, identity will be passed in the request body as a stand-in, so anyone can act as anyone.
 - **Cache staleness (Phase 5):** a cached list can be up to one TTL out of date. Decide per endpoint whether that is acceptable.
 - **Single region, single database node.**
 
