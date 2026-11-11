@@ -2,8 +2,9 @@ import { Router } from 'express';
 import crudController from '../controllers/crud.js';
 
 // Maps HTTP verbs + URLs onto the CRUD handlers for one Mongoose model.
-const crudRouter = (Model) => {
-  const { list, getOne, create, update, remove } = crudController(Model);
+// `options` is passed to crudController (for example { populate }).
+const crudRouter = (Model, options) => {
+  const { list, getOne, create, update, remove } = crudController(Model, options);
   const router = Router();
 
   router.get('/', list); //          Read   (all)
