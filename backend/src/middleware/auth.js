@@ -30,3 +30,26 @@ export const requireAuth = async (req, res, next) => {
   req.user = user;
   next();
 };
+
+// Authorization: "are you allowed to do this?". The caller is known (requireAuth) but may not be permitted: 403.
+const forbid = (res) => res.status(403).json({ error: 'You are not allowed to do this' });
+
+// Allows only the listed roles. Admin is not implied: list it when admins may do the thing.
+export const requireRole =
+  (...roles) =>
+  (req, res, next) =>
+    roles.includes(req.user.role) ? next() : forbid(res);
+
+// Ownership check. `loadOwnerId(req)` returns the id of the profile that owns the record (undefined if the
+// record does not exist, which gives 404). The caller must be that owner. With `allowAdmin`, an admin passes
+// too. This is the one place that decides "owner, or admin", so the rule is not repeated in every handler.
+export const requireOwner =
+  (loadOwnerId, { allowAdmin = false } = {}) =>
+  async (req, res, next) => {
+    const ownerId = await loadOwnerId(req);
+    if (ownerId === undefined || ownerId === null) return res.status(404).json({ error: 'Not found' });
+
+    const isOwner = Boolean(req.user.profile) && String(ownerId) === String(req.user.profile);
+    const isAdmin = allowAdmin && req.user.role === 'admin';
+    return isOwner || isAdmin ? next() : forbid(res);
+  };

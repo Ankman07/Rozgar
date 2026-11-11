@@ -11,7 +11,7 @@ const jobSchema = new mongoose.Schema(
     status: { type: String, enum: ['open', 'closed'], default: 'open' },
     // A reference, not a copy: contractor details are shared by many jobs and change over time.
     // The index makes "all jobs of one contractor" a lookup instead of a collection scan.
-    // TODO(phase-3): take identity from the logged-in user instead of the request body
+    // Set by the server from the logged-in contractor, never from the request body (see routes/resources.js).
     postedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Contractor', required: [true, 'postedBy is required'], index: true },
   },
   { timestamps: true }

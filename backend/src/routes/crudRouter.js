@@ -2,16 +2,32 @@ import { Router } from 'express';
 import crudController from '../controllers/crud.js';
 
 // Maps HTTP verbs + URLs onto the CRUD handlers for one Mongoose model.
-// `options` is passed to crudController (for example { populate }).
-const crudRouter = (Model, options) => {
-  const { list, getOne, create, update, remove } = crudController(Model, options);
+//
+// options (the controller options populate, writable and setOnCreate are passed through):
+//   guards   { list, getOne, create, update, remove }: middleware to run before each handler, e.g.
+//            [requireAuth, requireRole('contractor')]. No entry means the route is public.
+//   disable  names of routes that must not exist, e.g. ['create'].
+const crudRouter = (Model, options = {}) => {
+  const { guards = {}, disable = [], ...controllerOptions } = options;
+  const handlers = crudController(Model, controllerOptions);
   const router = Router();
 
-  router.get('/', list); //          Read   (all)
-  router.get('/:id', getOne); //     Read   (one)
-  router.post('/', create); //       Create
-  router.patch('/:id', update); //   Update (partial)
-  router.delete('/:id', remove); //  Delete
+  // Fail at startup, not at the first request, if a writable route has no allowlist.
+  for (const method of ['create', 'update']) {
+    if (!disable.includes(method) && !controllerOptions.writable?.[method]) {
+      throw new Error(`crudRouter(${Model.modelName}): options.writable.${method} is required (or disable '${method}')`);
+    }
+  }
+
+  const route = (name, verb, path) => {
+    if (!disable.includes(name)) router[verb](path, ...(guards[name] ?? []), handlers[name]);
+  };
+
+  route('list', 'get', '/'); //          Read   (all)
+  route('getOne', 'get', '/:id'); //     Read   (one)
+  route('create', 'post', '/'); //       Create
+  route('update', 'patch', '/:id'); //   Update (partial)
+  route('remove', 'delete', '/:id'); //  Delete
 
   return router;
 };

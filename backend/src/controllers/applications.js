@@ -8,22 +8,16 @@ const LABORER_PUBLIC_FIELDS = 'name skills currentLocation';
 // Bad ids throw a CastError, which the error middleware turns into a 400.
 // Not-found cases are handled here and return 404.
 
-// POST /api/jobs/:jobId/applications  { laborer, message? } -> 201 + application
-// Errors: 404 job or laborer not found, 400 job closed or laborer missing, 409 already applied.
+// POST /api/jobs/:jobId/applications  { message? } -> 201 + application
+// Errors: 404 job not found, 400 job closed, 409 already applied. Only a logged-in laborer reaches this handler.
 export const apply = async (req, res) => {
   const job = await Job.findById(req.params.jobId);
   if (!job) return res.status(404).json({ error: 'Job not found' });
   if (job.status === 'closed') return res.status(400).json({ error: 'This job is closed' });
 
-  // TODO(phase-3): take identity from the logged-in user instead of the request body
-  const { laborer, message } = req.body;
-  // A string check also blocks objects like {"$ne": null} from being used as a query filter below.
-  if (typeof laborer !== 'string') return res.status(400).json({ error: 'laborer is required' });
-  if (!(await Laborer.exists({ _id: laborer }))) return res.status(404).json({ error: 'Laborer not found' });
-
-  // Only the allowed fields are copied, so a client cannot set status or job from the body.
-  // A repeat application hits the unique index and becomes a 409 in the error middleware.
-  const application = await Application.create({ laborer, job: job._id, message });
+  // The applicant is the logged-in laborer, from the token. A `laborer` field in the body is ignored, so
+  // nobody can apply on behalf of someone else. A repeat application hits the unique index (409).
+  const application = await Application.create({ laborer: req.user.profile, job: job._id, message: req.body.message });
   res.status(201).json(application);
 };
 

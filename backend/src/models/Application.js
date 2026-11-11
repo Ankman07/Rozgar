@@ -4,7 +4,6 @@ import mongoose from 'mongoose';
 // of applicants per job is unbounded, it is queried from both sides, and its status changes on its own.
 const applicationSchema = new mongoose.Schema(
   {
-    // TODO(phase-3): take identity from the logged-in user instead of the request body
     laborer: { type: mongoose.Schema.Types.ObjectId, ref: 'Laborer', required: [true, 'laborer is required'] },
     job: { type: mongoose.Schema.Types.ObjectId, ref: 'Job', required: [true, 'job is required'] },
     status: { type: String, enum: ['pending', 'accepted', 'rejected'], default: 'pending' },

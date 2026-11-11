@@ -1,11 +1,17 @@
+import { pickWritable } from '../utils/pickWritable.js';
+
 // The five CRUD handlers for any Mongoose model.
 // Express 5 forwards errors thrown in async handlers to the error middleware,
 // so there is no try/catch here (see middleware/errorHandler.js).
 //
-// `populate` (optional) replaces referenced ids with fields of the referenced document on reads,
-// e.g. { path: 'postedBy', select: 'companyName' }. Without it the handlers behave as before.
+// options:
+//   populate    replaces referenced ids with fields of the referenced document on reads,
+//               e.g. { path: 'postedBy', select: 'companyName' }.
+//   writable    { create: [...], update: [...] }: the only fields a client may set. Everything else in the
+//               body is dropped, so a client cannot set fields it should not control (mass assignment).
+//   setOnCreate (req) => ({ ... }): fields the server sets itself on create, e.g. the owner from the token.
 
-const crudController = (Model, { populate } = {}) => {
+const crudController = (Model, { populate, writable = {}, setOnCreate } = {}) => {
   // Adds populate to a query only when one was configured.
   const withPopulate = (query) => (populate ? query.populate(populate) : query);
 
@@ -23,16 +29,19 @@ const crudController = (Model, { populate } = {}) => {
       res.json(doc);
     },
 
-    // POST / -> 201 + the created document. Fields not in the schema are dropped by Mongoose.
+    // POST / -> 201 + the created document. Only writable fields come from the body; the server adds the rest.
     create: async (req, res) => {
-      const doc = await Model.create(req.body);
+      const doc = await Model.create({ ...pickWritable(req.body, writable.create), ...setOnCreate?.(req) });
       res.status(201).json(doc);
     },
 
-    // PATCH /:id -> 200 + the updated document, or 404.
+    // PATCH /:id -> 200 + the updated document, or 404. Only writable fields are applied.
     // `new: true` returns the document after the update; `runValidators` re-checks the schema rules.
     update: async (req, res) => {
-      const doc = await Model.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
+      const changes = pickWritable(req.body, writable.update);
+      if (Object.keys(changes).length === 0) return res.status(400).json({ error: 'No updatable fields in the request' });
+
+      const doc = await Model.findByIdAndUpdate(req.params.id, changes, { new: true, runValidators: true });
       if (!doc) return res.status(404).json({ error: `${Model.modelName} not found` });
       res.json(doc);
     },
