@@ -2,17 +2,10 @@ import { pathToFileURL } from 'node:url';
 
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '::1'];
 
-// Throws unless it is safe to run a destructive script (seed, reset, wipe, drop)
-// against this database. Every check must pass.
-export const assertSafeToRun = (mongoUri, { scriptName = 'unknown script' } = {}) => {
-  const refuse = (reason) => {
-    throw new Error(`Refusing to run ${scriptName}: ${reason}`);
-  };
-
-  if (process.env.ALLOW_DESTRUCTIVE_SCRIPTS !== 'true') {
-    refuse('ALLOW_DESTRUCTIVE_SCRIPTS is not set to "true".');
-  }
-
+// Parses a MongoDB URI and refuses anything that is not a plain mongodb:// URI on a local host.
+// The host is compared exactly after parsing (never with includes), so "localhost.evil.com" is refused.
+// `refuse(reason)` throws; this returns the parsed URL when the URI is acceptable.
+const parseLocalUri = (mongoUri, refuse) => {
   if (typeof mongoUri !== 'string' || mongoUri === '') {
     refuse('no MongoDB URI was given.');
   }
@@ -38,6 +31,24 @@ export const assertSafeToRun = (mongoUri, { scriptName = 'unknown script' } = {}
     refuse('the host must be exactly localhost, 127.0.0.1 or ::1.');
   }
 
+  return url;
+};
+
+const refuser = (scriptName) => (reason) => {
+  throw new Error(`Refusing to run ${scriptName}: ${reason}`);
+};
+
+// Throws unless it is safe to run a destructive script (seed, reset, wipe, drop)
+// against this database. Every check must pass.
+export const assertSafeToRun = (mongoUri, { scriptName = 'unknown script' } = {}) => {
+  const refuse = refuser(scriptName);
+
+  if (process.env.ALLOW_DESTRUCTIVE_SCRIPTS !== 'true') {
+    refuse('ALLOW_DESTRUCTIVE_SCRIPTS is not set to "true".');
+  }
+
+  const url = parseLocalUri(mongoUri, refuse);
+
   let dbName = '';
   try {
     dbName = decodeURIComponent(url.pathname.replace(/^\//, ''));
@@ -50,6 +61,12 @@ export const assertSafeToRun = (mongoUri, { scriptName = 'unknown script' } = {}
   if (!dbName.endsWith('_dev') && !dbName.endsWith('_test')) {
     refuse('the database name must end with _dev or _test.');
   }
+};
+
+// For read-only scripts: refuses any host that is not local. It needs no flag and no _dev name, because it
+// cannot change anything, but it still keeps a read-only script from being pointed at a remote database.
+export const assertLocalHost = (mongoUri, { scriptName = 'unknown script' } = {}) => {
+  parseLocalUri(mongoUri, refuser(scriptName));
 };
 
 // True only when the file is run directly (node file.js), not when it is imported.

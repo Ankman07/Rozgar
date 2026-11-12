@@ -1,7 +1,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
-import { assertSafeToRun, isMainModule } from './safety.js';
+import { assertLocalHost, assertSafeToRun, isMainModule } from './safety.js';
 
 const opts = { scriptName: 'test-script' };
 const GOOD = 'mongodb://localhost:27017/rozgar_dev';
@@ -73,4 +73,26 @@ test('the error message names the script', () => {
 test('isMainModule is true only for the file that was run directly', () => {
   assert.equal(isMainModule(pathToFileURL(process.argv[1]).href), true);
   assert.equal(isMainModule('file:///somewhere/else.js'), false);
+});
+
+// assertLocalHost is for read-only scripts: local hosts only, no flag and no _dev name needed.
+test('assertLocalHost allows local hosts without the flag and with any database name', () => {
+  delete process.env.ALLOW_DESTRUCTIVE_SCRIPTS;
+  assert.doesNotThrow(() => assertLocalHost('mongodb://localhost:27017/rozgar_bench_dev', opts));
+  assert.doesNotThrow(() => assertLocalHost('mongodb://127.0.0.1:27017/anything', opts));
+  assert.doesNotThrow(() => assertLocalHost('mongodb://[::1]:27017/x', opts));
+});
+
+test('assertLocalHost refuses a remote host, a tricky host, srv, a bad scheme and a missing URI', () => {
+  assert.throws(() => assertLocalHost('mongodb://db.example.com/x', opts), /host/);
+  assert.throws(() => assertLocalHost('mongodb://localhost.evil.com/x', opts), /host/);
+  assert.throws(() => assertLocalHost('mongodb://localhost@db.example.com/x', opts), /host/);
+  assert.throws(() => assertLocalHost('mongodb+srv://localhost/x', opts), /srv/);
+  assert.throws(() => assertLocalHost('http://localhost/x', opts), /mongodb:\/\//);
+  assert.throws(() => assertLocalHost(undefined, opts), /no MongoDB URI/);
+  assert.throws(() => assertLocalHost('not a uri', opts), /parsed/);
+});
+
+test('assertLocalHost names the script in its message', () => {
+  assert.throws(() => assertLocalHost('mongodb://db.example.com/x', { scriptName: 'explainJobs' }), /explainJobs/);
 });
