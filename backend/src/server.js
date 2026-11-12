@@ -1,5 +1,5 @@
-import mongoose from 'mongoose';
 import app from './app.js';
+import { connectDatabase } from './config/db.js';
 
 // MONGODB_URI, PORT and JWT_SECRET come from .env (loaded by `node --env-file=.env`, see package.json).
 const { MONGODB_URI, PORT = 5000, JWT_SECRET } = process.env;
@@ -15,7 +15,7 @@ if (!JWT_SECRET || JWT_SECRET.length < 32) {
   process.exit(1);
 }
 
-await mongoose.connect(MONGODB_URI);
+await connectDatabase(MONGODB_URI);
 console.log('Connected to MongoDB');
 
 app.listen(PORT, () => console.log(`API listening on http://localhost:${PORT}`));

@@ -49,6 +49,22 @@ const jobSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+// Indexes. Each one serves a query the API runs, and each costs memory and slows every write, so only
+// indexes justified by explain() belong here (see docs/design/decisions/017-compound-indexes-follow-esr.md).
+//
+// Keyword search: GET /api/jobs?q=... A text index is an inverted index (word -> the jobs containing it).
+// Weights make a title match rank above a skills match above a description match. A collection can have
+// only one text index.
+jobSchema.index(
+  { title: 'text', description: 'text', skills: 'text' },
+  { name: 'jobs_text', weights: { title: 10, skills: 5, description: 1 }, default_language: 'english' }
+);
+// Location filter, newest first: GET /api/jobs?location=... Follows ESR: equality fields (status, locationKey)
+// first, then the sort field (createdAt).
+jobSchema.index({ status: 1, locationKey: 1, createdAt: -1 }, { name: 'jobs_status_location_created' });
+// Skill filter, newest first: GET /api/jobs?skill=... A multikey index, because `skills` is an array.
+jobSchema.index({ status: 1, skills: 1, createdAt: -1 }, { name: 'jobs_status_skills_created' });
+
 // Keeps locationKey in step with location. On save it runs before validation.
 jobSchema.pre('validate', function setLocationKey() {
   this.locationKey = this.location ? normalizeLocation(this.location) : undefined;
