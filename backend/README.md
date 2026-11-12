@@ -21,7 +21,10 @@ The API refuses to start unless `JWT_SECRET` is at least 32 characters. Generate
 | `src/controllers/crud.js` | The five CRUD handlers, with an allowlist of writable fields |
 | `src/routes/crudRouter.js` | How HTTP verb + URL map to a handler, with per-route guards |
 | `src/routes/resources.js` | Who may call each CRUD route, and which fields they may set |
-| `src/middleware/auth.js` | Authentication (`requireAuth`) and authorization (`requireRole`, `requireOwner`) |
+| `src/middleware/auth.js` | Authentication (`requireAuth`, `optionalAuth`) and authorization (`requireRole`, `requireOwner`) |
+| `src/utils/jobQuery.js`, `src/utils/paginate.js` | How search parameters become a MongoDB filter and sort, and how pages are cut (pure functions, no database) |
+| `src/models/Job.js` | The job schema and its indexes, each with a comment saying which query it serves |
+| `src/scripts/` | The benchmark scripts used to measure the indexes (see its README) |
 | `src/validation/` and `src/middleware/validate.js` | zod schemas and the 400 response they produce |
 | `src/utils/passwords.js`, `src/utils/tokens.js` | bcrypt hashing and signed login tokens |
 | `src/middleware/errorHandler.js` | How errors become 400/404/409/413/500 responses |
@@ -95,22 +98,49 @@ Jobs (`GET /api/jobs` shows each job with `postedBy` replaced by the contractor'
 
 | Method + URL | Body | Success | Errors |
 | --- | --- | --- | --- |
-| `POST /api/jobs` | `{ title, description, skills?, payScale?, location? }` | 201 + job | 400, 401, 403 |
-| `GET /api/jobs` | | 200 + array | |
-| `GET /api/jobs/:id` | | 200 + job | 400 bad id, 404 |
-| `PATCH /api/jobs/:id` | any of `title, description, skills, payScale, location, status` (`open` or `closed`) | 200 + job | 400, 401, 403, 404 |
+| `POST /api/jobs` | `{ title, description, skills?, pay?, location? }` | 201 + job | 400, 401, 403 |
+| `GET /api/jobs?...` | query parameters, below | 200 + `{ data, page, limit, total, totalPages }` | 400 bad parameter |
+| `GET /api/jobs/:id` | | 200 + job (open or closed) | 400 bad id, 404 |
+| `PATCH /api/jobs/:id` | any of `title, description, skills, pay, location, status` (`open` or `closed`) | 200 + job | 400, 401, 403, 404 |
 | `DELETE /api/jobs/:id` | | 204, no body | 400, 401, 403, 404 |
-| `GET /api/contractors/:contractorId/jobs` | | 200 + that contractor's jobs, newest first | 400, 404 contractor |
+| `GET /api/contractors/:contractorId/jobs?...` | the same query parameters, plus `status` for the owner | 200 + `{ data, page, limit, total, totalPages }` | 400, 404 contractor |
+
+A job's `skills` is a list of strings (`["welding", "steel fixing"]`, at most 15, each at most 40 characters; the server lowercases and de-duplicates them), and `pay` is `{ "min": 500, "max": 800, "period": "day" }` with numbers (`period` is `day` or `month`, `max` at least `min`). The server also sets `locationKey` (a trimmed lowercase copy of `location`, used for filtering, and kept in step when the location is changed).
+
+### Searching: `GET /api/jobs`
+
+Public, no login. Returns open jobs only.
+
+| Parameter | Rule |
+| --- | --- |
+| `q` | Keyword, up to 100 characters. A text index over title, description and skills (title weighs most). Several words match jobs with any of them; `"arc welding"` in quotes is a phrase; `welder -arc` excludes a word. Whole words only, after English stemming: "plumbers" finds "plumber", but "plumb" does not find "plumber" |
+| `location` | Exact match on the normalized location. A text such as `.*` is just text |
+| `skill` | One skill, or repeated (`skill=a&skill=b`) for jobs that need all of them. At most 5 |
+| `minPay`, `maxPay` | Numbers from 0. A job matches if its pay range overlaps the one you give (see the root README). Both need `period` |
+| `period` | `day` or `month` |
+| `sort` | `newest`, `relevance` (needs `q`), `payHigh` (needs `period`). Default: `newest`, or best match when `q` is given |
+| `page`, `limit` | `page` from 1 (up to 1,000,000), `limit` 1 to 50, default 20 |
+
+Every sort ends with `_id`, so jobs that share a `createdAt` keep a fixed order from page to page. A page past the last returns 200 with `data: []` and the real `total`. Invalid input returns 400 with `details`; for example `limit=1000`, `page=0`, `sort=relevance` without `q`, `minPay` without `period`, or more than 5 skills. `status` is ignored on this public route.
+
+`GET /api/contractors/:contractorId/jobs` takes the same parameters. Anyone gets that contractor's open jobs. If the caller is logged in as that contractor, `status=open|closed|all` is honoured (default `open`); for anyone else it is ignored. A bad or expired token on this route is treated as no token, not as a 401.
 
 ```
 curl -X POST localhost:5000/api/jobs -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" \
-  -d '{"title":"Plumber","description":"Fix pipes","location":"Pune"}'
-curl localhost:5000/api/jobs
+  -d '{"title":"Welder","description":"Weld steel frames","location":"Pune","skills":["welding","steel fixing"],"pay":{"min":600,"max":900,"period":"day"}}'
+curl "localhost:5000/api/jobs"
+curl "localhost:5000/api/jobs?q=welder&location=Pune&sort=relevance"
+curl "localhost:5000/api/jobs?skill=welding&skill=steel%20fixing&minPay=600&period=day&page=2&limit=10"
+curl "localhost:5000/api/jobs?sort=payHigh&period=month"
 curl localhost:5000/api/jobs/<jobId>
 curl -X PATCH localhost:5000/api/jobs/<jobId> -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" -d '{"status":"closed"}'
 curl -X DELETE localhost:5000/api/jobs/<jobId> -H "Authorization: Bearer $TOKEN"
-curl localhost:5000/api/contractors/<contractorProfileId>/jobs
+curl "localhost:5000/api/contractors/<contractorProfileId>/jobs?status=all&page=1&limit=10" -H "Authorization: Bearer $TOKEN"
 ```
+
+### Indexes
+
+The Job model declares six indexes (see `src/models/Job.js`): `postedBy`; a weighted text index; `{status, locationKey, createdAt, _id}`; `{status, skills, createdAt, _id}`; `{status, createdAt, _id}` for the unfiltered list; and `{status, pay.period, pay.max, createdAt, _id}` for sorting by pay. Each is justified by a measurement in [docs/metrics.md](../docs/metrics.md). Mongoose builds them at startup (`autoIndex`); set `MONGOOSE_AUTO_INDEX=false` to turn that off, as production deployments usually do before building indexes in a controlled step. The benchmark scripts are in `src/scripts/` (see its README).
 
 Applications. A laborer can apply to a job only once, because of a unique index on `(laborer, job)`; the second attempt gets a 409.
 
@@ -151,11 +181,13 @@ Deleting a job also deletes its applications. Deleting a contractor deletes thei
 
 ## Old development data
 
-Documents created before Phase 3 do not fit the new rules: laborers have an `aadhaar` field instead of `aadhaarLast4`, and profiles have no login. Delete them through the API as an admin (`DELETE /api/laborers/:id`), or start a fresh local development database.
+Documents created before Phase 3 do not fit the new rules: laborers have an `aadhaar` field instead of `aadhaarLast4`, and profiles have no login. Jobs created before Phase 4 have `skills` as text and `payScale` instead of `pay`, so they will not validate or match the filters. Delete old jobs through the app (`DELETE /api/jobs/:id` as the contractor who posted them, or as an admin), or start a fresh local development database.
 
 ## Not done yet (good next exercises)
 
 - Rate limiting, so passwords cannot be guessed by brute force (Phase 5)
 - Deleting a laborer also deleting their applications
-- Pagination and filtering on the list endpoints (Phase 4)
+- Pagination and search on the laborer, contractor and application lists (only the job lists are paginated)
+- Prefix and typo-tolerant search (the text index matches whole words after stemming)
+- Cursor pagination, if deep pages ever matter
 - Refresh tokens and token revocation, password reset, email verification

@@ -16,7 +16,7 @@ Functional (the target, not the current state):
 - Contractors register, post and manage jobs, and review applicants.
 - An admin reviews activity.
 
-Today in the code: registration, login and logout, contractor job posting (create, read, update status, delete), laborers browsing open jobs and applying once per job, laborers tracking their applications, and contractors accepting or rejecting applicants all work against the API, with login required and role and ownership checks on every write. Job search and filtering, the admin page and the other dashboard sections are screens with mock data only, with no API behind them.
+Today in the code: registration, login and logout, contractor job posting (create, read, update status, delete), anyone searching open jobs by keyword, location, skills and pay with pages, laborers applying once per job, laborers tracking their applications, and contractors accepting or rejecting applicants all work against the API, with login required and role and ownership checks on every write. Job search and filtering, the admin page and the other dashboard sections are screens with mock data only, with no API behind them.
 
 Non-functional (these drive the design):
 
@@ -112,9 +112,10 @@ erDiagram
   JOB {
     string title
     string description
-    string skills
-    string payScale
+    string_array skills
+    object pay
     string location
+    string locationKey
     string status
     ObjectId postedBy
   }
@@ -137,7 +138,7 @@ erDiagram
   }
 ```
 
-All five also have `createdAt` and `updatedAt` from `timestamps: true`. `skills` is a single comma-separated string in both Laborer and Job. `Contractor.jobPosting` is a leftover plain string and is not used by the job flow. `User.passwordHash` and `Contractor.pan` have `select: false`, so no query returns them unless asked. An admin user has no profile.
+All five also have `createdAt` and `updatedAt` from `timestamps: true`. A laborer's `skills` is still a comma-separated string; a job's is a list of lowercase words. A job's `pay` is `{ min, max, period }` (numbers, `period` is `day` or `month`) and `locationKey` is a trimmed lowercase copy of `location` that the server keeps in step. `Contractor.jobPosting` is a leftover plain string and is not used by the job flow. `User.passwordHash` and `Contractor.pan` have `select: false`, so no query returns them unless asked. An admin user has no profile.
 
 Modelling choices (see the decision records for the reasoning and trade-offs):
 
@@ -147,8 +148,8 @@ Modelling choices (see the decision records for the reasoning and trade-offs):
 - **Application is its own collection (not an array inside Job):** the number of applicants per job is unbounded, so an embedded array could grow without limit and hit MongoDB's 16 MB document cap. Applications are also queried from two directions (by job for contractors, by laborer for laborers) and change status independently.
 - **Unique compound index on `(laborer, job)`:** the database, not the application code, guarantees one application per laborer per job. A check in code first has a race: observed with two simultaneous requests, both passed the checks and only the index stopped the second. The duplicate-key error (code 11000) becomes HTTP 409. See [004](decisions/004-unique-index-for-duplicate-applications.md).
 - **Cascade deletes in Mongoose middleware:** deleting a job deletes its applications, and deleting a contractor deletes their jobs and those applications. Not transactional. See [005](decisions/005-cascade-deletes-via-middleware.md).
-- **Indexes today:** `_id` on each collection, the unique `email` on User, `postedBy` on Job (lists a contractor's jobs), and the unique `(laborer, job)` index on Application, which also serves "applications of one laborer".
-- **Planned indexes:** a text index on job title, description and skills (Phase 4), and compound indexes for common filters. Indexes speed reads and slow writes, so Phase 4 uses `explain()` to prove each one is used.
+- **Job data is modelled for the questions asked of it:** skills as a list (an index can hold one entry per element), pay as numbers, and a normalized `locationKey`, so searching never needs a regular expression. See [015](decisions/015-queryable-job-schema.md).
+- **Indexes today:** `_id` on each collection, the unique `email` on User, and the unique `(laborer, job)` index on Application (which also serves "applications of one laborer"). On Job: `postedBy` (a contractor's jobs); a weighted text index over title, description and skills ([016](decisions/016-text-index-for-keyword-search.md)); and four compound indexes that follow ESR and end in `_id`: `{status, locationKey, createdAt, _id}`, `{status, skills, createdAt, _id}`, `{status, createdAt, _id}` (the unfiltered list, also used for pay ranges) and `{status, pay.period, pay.max, createdAt, _id}` (sort by pay). Each is justified by an `explain()` measurement ([017](decisions/017-compound-indexes-follow-esr.md), numbers in [docs/metrics.md](../metrics.md)). Together the Job indexes are 36.5 MB against 47.4 MB of data at 100,000 jobs, and their write cost was not measured.
 
 ## 5. API design
 
@@ -158,7 +159,8 @@ Modelling choices (see the decision records for the reasoning and trade-offs):
 - **Each route declares who may call it.** `crudRouter` takes per-route `guards` (authenticate, role, ownership, validate) and `writable` fields, and fails at startup if a write route has no allowlist. Profiles have no `POST` route: they are created by `POST /api/auth/register`. The auth routes live under `/api/auth`.
 - **Status codes carry meaning.** 201 created, 204 deleted, 400 bad input (validation with a `details` list, invalid id, invalid JSON, closed job), 401 not authenticated (no, bad or expired token), 403 authenticated but not allowed, 404 not found, 409 conflict (duplicate application or email), 413 body over 10 KB, 500 for anything unexpected.
 - **Centralised error handling:** handlers throw and one middleware (`backend/src/middleware/errorHandler.js`) converts errors to JSON responses of the form `{ "error": "..." }`. Express 5 forwards errors from async handlers automatically, so handlers contain no try/catch. Reason: a consistent error shape and no copy-pasted try/catch.
-- **Pagination (Phase 4):** `GET` list endpoints currently return every document, newest first. The plan is limit and page, because it is simple and fits a UI with page numbers. Cost: skipping gets slow on deep pages, and results can shift if data changes between requests. Cursor-based pagination is the alternative if that becomes a problem.
+- **Job lists are searches:** `GET /api/jobs` and `GET /api/contractors/:contractorId/jobs` take `q`, `location`, `skill`, `minPay`, `maxPay`, `period`, `sort`, `page` and `limit`, validated with zod (bad input is a 400 with details). The filter, sort and projection are built by a pure function (`utils/jobQuery.js`) and never contain a regular expression made from user input. The public list returns open jobs only; the owner of a contractor's list may add `status=open|closed|all`.
+- **Pagination uses `page` and `limit`** (limit 1 to 50, default 20) with skip, and every sort ends in `_id` so order is fully defined. The response is `{ data, page, limit, total, totalPages }`; a page past the end is a 200 with empty data. Cost: skip walks past the skipped entries, so deep pages are slower (measured: page 2000 took 176 ms against 0 ms for page 1), and results can shift if data changes between requests. Cursor pagination is the alternative. See [018](decisions/018-offset-pagination-with-id-tiebreaker.md) and [019](decisions/019-paginated-response-envelope.md). The other list endpoints (laborers, contractors, applications) are still not paginated.
 
 ## 6. Cross-cutting concerns
 
@@ -169,6 +171,9 @@ Modelling choices (see the decision records for the reasoning and trade-offs):
 | Authorization | Role checks and ownership checks, with the admin exception in one helper | done (3) |
 | Input validation | zod schemas at the API boundary, beyond what Mongoose schemas check | done (3) |
 | Mass assignment | Per-resource allowlists of writable fields | done (3) |
+| Search | MongoDB text index for keywords, exact-match filters on normalized fields, never a regex from user input | done (4) |
+| Pagination | `page` and `limit` with skip, `_id` as the last sort key, `{ data, page, limit, total, totalPages }` | done (4) |
+| Indexes | Declared in the model, built by Mongoose at startup (`MONGOOSE_AUTO_INDEX=false` turns that off), each justified by `explain()` | done (4) |
 | Request hardening | `helmet`, 10 KB body limit, CORS limited to `CORS_ORIGIN` | done (3) |
 | Caching | Redis cache-aside with a short TTL, invalidated on writes | 5 |
 | Rate limiting | Redis-backed limits per client | 5 |
@@ -177,7 +182,7 @@ Modelling choices (see the decision records for the reasoning and trade-offs):
 | Configuration | Environment variables (`MONGODB_URI`, `PORT`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `CORS_ORIGIN`, `VITE_API_URL`) | done |
 | Deployment | Hosted frontend, API and database | 8 |
 
-Testing today: unit tests (no database) cover the destructive-script guard, the validation rules, `pickWritable`, token verification and password hashing. The endpoints and the authorization rules were checked by hand with curl and in the browser, and have no automated tests.
+Testing today: unit tests (no database) cover the destructive-script guard, the benchmark safety rules, the validation rules (bodies and query strings), the job normalization and pay rules, `pickWritable`, the job query builder, pagination, token verification and password hashing. The endpoints, the authorization rules and the search were checked by hand with curl and in the browser, and have no automated tests.
 
 ## 7. Known gaps and risks
 
@@ -192,7 +197,12 @@ Testing today: unit tests (no database) cover the destructive-script guard, the 
 - **Unknown fields are ignored, not rejected,** so a client that sends a wrong field name gets no error for it.
 - **Registering reveals whether an email is taken** (409), which allows checking if an email has an account. Login does not.
 - **Cascade deletes are not transactional:** if the server crashes midway, some child records could remain. Transactions need a replica set. Acceptable for a learning project, and worth saying out loud.
-- **No pagination:** list endpoints return the whole collection, which will not hold up at the assumed sizes. The contractor "Application Management" screen sends one request per job.
+- **Offset pagination slows on deep pages:** skip walks past every skipped entry (page 2000 examined 40,000 index keys and took 176 ms). Unhinted deep pages also cost about 8 times more than the same query with a hint, because the planner trials several plans; I measured that but did not find out why the plan is not reused.
+- **`total` is counted on every request:** 40 ms for the unfiltered list at 100,000 jobs, 3 to 14 ms for filtered ones. Kept because the UI shows "page x of y".
+- **Text search is whole-word only:** no prefix matching ("plumb" does not find "plumber") and no typo tolerance. Several words match jobs with any of them.
+- **The job list is the most-read endpoint and is not cached.** Phase 5 addresses it.
+- **Other list endpoints are unbounded:** laborers (admin), contractors (admin) and applications return everything. The "Application Management" screen shows the newest 50 jobs only, and sends one request per job.
+- **Index write cost is unmeasured,** and the index set was tuned on one machine with synthetic data (200 contractors, 100,000 jobs, 30 cities, 60 skills). Real data skews differently.
 - **Cache staleness (Phase 5):** a cached list can be up to one TTL out of date. Decide per endpoint whether that is acceptable.
 - **Single region, single database node.**
 
@@ -200,8 +210,9 @@ Testing today: unit tests (no database) cover the destructive-script guard, the 
 
 A reasoning exercise, not work to do. In order, with the trigger for each:
 
-1. **Add indexes** when a query that filters or sorts gets slow (check with `explain()`).
-2. **Add caching** when the same reads hit the database repeatedly, such as the job list.
-3. **Add API instances behind a load balancer** when one process is the bottleneck. This works because the API is stateless.
-4. **Add a MongoDB replica set** for availability and read scaling.
-5. **Shard** only if the data outgrows one cluster.
+1. **Add indexes** when a query that filters or sorts gets slow (check with `explain()`). Done for job search in Phase 4: at 100,000 jobs the filtered queries went from 54 to 110 ms (a full scan) to 0 to 6 ms. The trigger to look again is a new query shape, a much larger collection, or measured write slowdown from the indexes.
+2. **Add caching** when the same reads hit the database repeatedly, such as the unfiltered job list and its 40 ms count (Phase 5).
+3. **Switch deep pages to cursor pagination** if users routinely page far (offset cost grows with the page number) or the list changes quickly.
+4. **Add API instances behind a load balancer** when one process is the bottleneck. This works because the API is stateless.
+5. **Add a MongoDB replica set** for availability and read scaling.
+6. **Shard** only if the data outgrows one cluster.

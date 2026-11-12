@@ -36,5 +36,11 @@ What gets easier, what gets harder, what we must remember later.
 | [012 Allowlist writable fields and route guards](012-allowlist-writable-fields-and-route-guards.md) | accepted |
 | [013 Store only the last 4 Aadhaar digits](013-store-only-last-4-aadhaar-digits.md) | accepted |
 | [014 zod validation at the API boundary](014-zod-validation-at-the-boundary.md) | accepted |
+| [015 Queryable job schema](015-queryable-job-schema.md) | accepted |
+| [016 Text index for keyword search](016-text-index-for-keyword-search.md) | accepted |
+| [017 Compound indexes follow ESR](017-compound-indexes-follow-esr.md) | accepted |
+| [018 Offset pagination with an _id tiebreaker](018-offset-pagination-with-id-tiebreaker.md) | accepted |
+| [019 Paginated response envelope](019-paginated-response-envelope.md) | accepted |
+| [020 A separate benchmark database and guarded scripts](020-benchmark-database-and-scripts.md) | accepted |
 
-Records 001 and 002 were written after the fact from existing code. Records 003 to 007 were written with the Phase 2 code, and 008 to 014 with the Phase 3 code.
+Records 001 and 002 were written after the fact from existing code. Records 003 to 007 were written with the Phase 2 code, 008 to 014 with the Phase 3 code, and 015 to 020 with the Phase 4 code.

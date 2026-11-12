@@ -10,8 +10,9 @@ A MERN app where laborers look for work and contractors post jobs.
 - Accounts: register as a laborer (3 steps) or contractor (2 steps), log in with email and password, log out
 - Signed login tokens (JWT), role checks (laborer, contractor, admin) and ownership checks on the API
 - Input validation on every write, and only the last 4 digits of an Aadhaar number are stored
-- Contractor job postings with create, read, update (open/close) and delete
-- Laborers browse open jobs and apply once per job; contractors see applicants per job and accept or reject them
+- Contractor job postings with create, read, update (open/close) and delete, with skills as a list and pay as numbers
+- A public job search (no login): keyword, location, skills, pay range, sort and pages, with the search kept in the URL
+- Laborers apply once per job; contractors see applicants per job and accept or reject them
 - A dashboard with laborer and contractor views (the sections other than jobs and applications use mock data)
 - A notifications page (mock data)
 - An admin page with a line chart (mock data). Admin accounts are made by hand for local development; there are no admin features yet
@@ -99,6 +100,31 @@ TOKEN=<the token from the response>
 curl localhost:5000/api/auth/me -H "Authorization: Bearer $TOKEN"
 ```
 
+### Searching jobs
+
+`GET /api/jobs` is a search. It needs no login and returns open jobs only, as `{ data, page, limit, total, totalPages }`.
+
+| Parameter | Meaning |
+| --- | --- |
+| `q` | Keyword, matched by a text index over title, description and skills (up to 100 characters). Several words match jobs with any of them, best match first; `"arc welding"` in quotes matches the phrase and `welder -arc` leaves out jobs mentioning arc |
+| `location` | Exact match on the normalized location (case and extra spaces ignored). Not a pattern |
+| `skill` | One skill, or repeat it (`skill=welding&skill=masonry`) for jobs that need all of them (up to 5) |
+| `minPay`, `maxPay`, `period` | Pay range for `day` or `month`. A job matches if its range overlaps yours: `minPay` keeps jobs whose top pay is at least that, `maxPay` keeps jobs whose lowest pay is at most that. Both need `period` |
+| `sort` | `newest` (the default, or best match when `q` is given), `relevance` (needs `q`), `payHigh` (needs `period`) |
+| `page`, `limit` | Page number from 1 (default 1) and page size 1 to 50 (default 20) |
+
+Bad input gets a 400 with field details, for example `limit=1000`, `page=0`, a `q` over 100 characters, or `sort=relevance` without `q`. A page past the last one is not an error: it returns an empty `data` and the right `total`.
+
+`GET /api/contractors/:contractorId/jobs` takes the same parameters. Anyone gets that contractor's open jobs; only the contractor who owns the list can add `status=open|closed|all` (the default is `open`).
+
+```bash
+curl "localhost:5000/api/jobs?q=plumber&location=Pune&sort=relevance"
+curl "localhost:5000/api/jobs?skill=welding&skill=steel%20fixing&minPay=600&period=day&page=2&limit=10"
+curl "localhost:5000/api/contractors/<contractorProfileId>/jobs?status=all" -H "Authorization: Bearer $TOKEN"
+```
+
+A job has `skills` (a list of lowercase words), `pay` (`{ min, max, period }`, numbers) and `location`, plus a `locationKey` the server sets. Measurements on 100,000 seeded jobs are in [docs/metrics.md](docs/metrics.md).
+
 ### Who may call what
 
 Laborers, contractors and jobs have the usual five CRUD routes, and applications have five more (see [backend/README.md](backend/README.md) for bodies, errors and a curl example for each). Profiles are created by register, so there is no `POST` for laborers or contractors.
@@ -141,12 +167,14 @@ backend/                 Express + Mongoose REST API
   src/controllers/       Generic CRUD handlers, auth and application handlers
   src/routes/            Generic CRUD router, per-resource rules, ownership loaders
   src/middleware/        Auth (login, role, ownership), validation, error handling
-  src/validation/        zod schemas for request bodies
-  src/utils/             Password hashing, tokens, writable-field allowlist, script guard
+  src/validation/        zod schemas for request bodies and query strings
+  src/utils/             Password hashing, tokens, writable-field allowlist, job query builder, pagination, script guards
+  src/config/            Database connection and the autoIndex switch
+  src/scripts/           The benchmark scripts (seed, build indexes, explain) and their README
 frontend/                React + Vite app
   src/auth/              Login session (AuthContext) and the one file that touches localStorage
-  src/pages/             Home, Login, Signup, Dashboard, Notifications, Admin
-  src/components/        Shared UI (Button, Inputs, Table, ProtectedRoute, ...)
+  src/pages/             Home, Login, Signup, Jobs (public search), Dashboard, Notifications, Admin
+  src/components/        Shared UI (Button, Inputs, Table, JobSearch, ProtectedRoute, ...)
   src/layout/            Navbar, Header and other layout pieces
   src/services/          API client
   src/db/                Mock data used by the dashboard and admin pages
@@ -160,7 +188,7 @@ docs/                    Screenshots and demo media
 | [x] | 1. Clean up and README |
 | [x] | 2. Relations and the application flow |
 | [x] | 3. Authentication, roles and validation |
-| [ ] | 4. Search, filter and pagination |
+| [x] | 4. Search, filter and pagination |
 | [ ] | 5. Redis caching and rate limiting |
 | [ ] | 6. Cloudflare Turnstile on signup and login |
 | [ ] | 7. Automated tests and CI |
@@ -172,6 +200,7 @@ docs/                    Screenshots and demo media
 - There is no rate limiting yet, so passwords can be guessed by brute force (Phase 5).
 - Tokens cannot be revoked before they expire (1 hour), and the frontend keeps the token in `localStorage`, which any injected script could read.
 - There is no email verification and no password reset.
+- Search matches whole words (after stemming), not prefixes or typos. Pages use skip, which gets slower on deep pages, and the total is counted on every request. The job list is read-heavy and not cached yet (Phase 5).
 - PAN is stored in full (it is excluded from queries by default and shown only to its owner), and I have not verified the current rules on handling Aadhaar and PAN numbers. Keeping only the last 4 Aadhaar digits is the safe default.
 - Admin accounts are made by hand in a local database shell, and there are no admin features yet.
 
