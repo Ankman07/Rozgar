@@ -9,25 +9,39 @@ const deny = (res, reason) => {
   return res.status(401).json({ error: 'Authentication required' });
 };
 
-// Reads "Authorization: Bearer <token>", verifies it, loads the user and sets req.user.
+// Reads "Authorization: Bearer <token>", verifies it and loads the user: { user } on success, { reason } if not.
 // The user is loaded from the database on every request (one indexed query), so a deleted user or a
 // changed role takes effect at once. A token-only check could not do that before the token expires.
-export const requireAuth = async (req, res, next) => {
+const authenticate = async (req) => {
   const [scheme, token, ...rest] = (req.get('Authorization') ?? '').split(' ');
-  if (scheme?.toLowerCase() !== 'bearer' || !token || rest.length > 0) return deny(res, 'missing or malformed header');
+  if (scheme?.toLowerCase() !== 'bearer' || !token || rest.length > 0) return { reason: 'missing or malformed header' };
 
   let claims;
   try {
     claims = verifyToken(token);
   } catch (err) {
-    return deny(res, err.name); // e.g. TokenExpiredError, JsonWebTokenError
+    return { reason: err.name }; // e.g. TokenExpiredError, JsonWebTokenError
   }
 
   // The role in the token is never trusted for decisions: the stored user is the source of truth.
   const user = await User.findById(claims.sub).catch(() => null); // a malformed `sub` is just "no user"
-  if (!user) return deny(res, 'user no longer exists');
+  return user ? { user } : { reason: 'user no longer exists' };
+};
+
+// For routes that need a login: no valid token means 401. Sets req.user.
+export const requireAuth = async (req, res, next) => {
+  const { user, reason } = await authenticate(req);
+  if (!user) return deny(res, reason);
 
   req.user = user;
+  next();
+};
+
+// For public routes that show more to a logged-in owner: sets req.user when the token is valid and otherwise
+// carries on anonymously. A bad token is not an error here, because the route does not need one.
+export const optionalAuth = async (req, res, next) => {
+  const { user } = await authenticate(req);
+  if (user) req.user = user;
   next();
 };
 

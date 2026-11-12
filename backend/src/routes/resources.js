@@ -1,9 +1,10 @@
 import Contractor from '../models/Contractor.js';
 import Job from '../models/Job.js';
 import Laborer from '../models/Laborer.js';
-import { CONTRACTOR_PUBLIC_FIELDS } from '../controllers/jobs.js';
+import { CONTRACTOR_PUBLIC_FIELDS, listJobs } from '../controllers/jobs.js';
 import { requireAuth, requireOwner, requireRole } from '../middleware/auth.js';
-import { validate } from '../middleware/validate.js';
+import { validate, validateQuery } from '../middleware/validate.js';
+import { jobSearchSchema } from '../validation/querySchemas.js';
 import {
   contractorUpdateSchema,
   jobCreateSchema,
@@ -51,7 +52,10 @@ export const jobRouter = crudRouter(Job, {
   },
   // The owner comes from the verified token, never from the body.
   setOnCreate: (req) => ({ postedBy: req.user.profile }),
+  // The list is a search: it takes query parameters, filters, sorts and pages (controllers/jobs.js).
+  handlers: { list: listJobs },
   guards: {
+    list: [validateQuery(jobSearchSchema)],
     create: [requireAuth, requireRole('contractor'), validate(jobCreateSchema)],
     update: [requireAuth, requireRole('contractor'), requireOwner(jobOwner), validate(jobUpdateSchema)],
     remove: [requireAuth, requireOwner(jobOwner, { allowAdmin: true })],

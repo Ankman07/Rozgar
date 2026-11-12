@@ -7,9 +7,11 @@ import crudController from '../controllers/crud.js';
 //   guards   { list, getOne, create, update, remove }: middleware to run before each handler, e.g.
 //            [requireAuth, requireRole('contractor')]. No entry means the route is public.
 //   disable  names of routes that must not exist, e.g. ['create'].
+//   handlers replacements for single handlers, e.g. { list: searchJobs }, when one route needs more than the
+//            generic version. The other routes keep the generic handlers.
 const crudRouter = (Model, options = {}) => {
-  const { guards = {}, disable = [], ...controllerOptions } = options;
-  const handlers = crudController(Model, controllerOptions);
+  const { guards = {}, disable = [], handlers: overrides = {}, ...controllerOptions } = options;
+  const handlers = { ...crudController(Model, controllerOptions), ...overrides };
   const router = Router();
 
   // Fail at startup, not at the first request, if a writable route has no allowlist.
