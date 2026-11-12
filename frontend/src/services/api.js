@@ -8,8 +8,21 @@ export const setUnauthorizedHandler = (handler) => {
   onUnauthorized = handler;
 };
 
+// ?a=1&skill=x&skill=y from { a: 1, skill: ['x', 'y'] }. Empty values and empty lists are left out.
+export const toQueryString = (params = {}) => {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    for (const item of [].concat(value ?? [])) {
+      if (item !== '' && item !== null && item !== undefined) query.append(key, item);
+    }
+  }
+  const text = query.toString();
+  return text ? `?${text}` : '';
+};
+
 // Small fetch wrapper: sends/receives JSON and turns error responses into thrown Errors.
-const request = async (method, path, body) => {
+// `signal` (an AbortController signal) lets a caller cancel the request; fetch then rejects with an AbortError.
+const request = async (method, path, body, { signal } = {}) => {
   const token = getToken();
   const headers = {};
   if (body) headers['Content-Type'] = 'application/json';
@@ -19,6 +32,7 @@ const request = async (method, path, body) => {
     method,
     headers,
     body: body ? JSON.stringify(body) : undefined,
+    signal,
   });
   if (response.status === 204) return null; // DELETE: success, no body
   const data = await response.json().catch(() => ({}));
@@ -38,17 +52,21 @@ export const auth = {
   me: () => request('GET', '/auth/me'),
 };
 
-// Jobs: list and get are public; create, update and delete need the right login.
+// Jobs: search and get are public; create, update and delete need the right login.
+// search takes q, location, skill (a list), minPay, maxPay, period, sort, page, limit and answers
+// { data, page, limit, total, totalPages }.
 export const jobs = {
-  list: () => request('GET', '/jobs'),
+  search: (params, options) => request('GET', `/jobs${toQueryString(params)}`, undefined, options),
   get: (id) => request('GET', `/jobs/${id}`),
   create: (data) => request('POST', '/jobs', data),
   update: (id, data) => request('PATCH', `/jobs/${id}`, data),
   remove: (id) => request('DELETE', `/jobs/${id}`),
 };
 
-// Jobs of one contractor: GET /api/contractors/:contractorId/jobs
-export const contractorJobs = (contractorId) => request('GET', `/contractors/${contractorId}/jobs`);
+// Jobs of one contractor: GET /api/contractors/:contractorId/jobs. Takes the same parameters as jobs.search,
+// plus status (open, closed or all), which only the contractor who owns the list is given. Paginated.
+export const contractorJobs = (contractorId, params, options) =>
+  request('GET', `/contractors/${contractorId}/jobs${toQueryString(params)}`, undefined, options);
 
 // Applications are created and listed under their parent, and changed by their own id.
 export const applications = {

@@ -14,6 +14,9 @@ const Home = () => {
         <Link to="/login">
           <Button variant="secondary">Log in</Button>
         </Link>
+        <Link to="/jobs">
+          <Button variant="secondary">Browse jobs</Button>
+        </Link>
       </div>
     </div>
   );

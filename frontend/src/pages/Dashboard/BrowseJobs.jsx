@@ -1,22 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Button from '../../components/Button';
-import { applications, jobs as jobsApi } from '../../services/api';
-import { formatPay } from '../../utils/helpers/jobs';
+import JobSearch from '../../components/JobSearch';
+import { applications } from '../../services/api';
 import styles from './dashboard.module.css';
 
-// Laborer "Browse Jobs" section: lists open jobs and applies to one as the logged-in laborer.
+// Laborer "Browse Jobs" section: the job search, with an Apply button on each result for the logged-in laborer.
 const BrowseJobs = () => {
-  const [jobs, setJobs] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState(null); // { type: 'success' | 'error', message }
-
-  useEffect(() => {
-    jobsApi
-      .list()
-      .then((list) => setJobs(list.filter((job) => job.status === 'open')))
-      .catch((err) => setStatus({ type: 'error', message: err.message }))
-      .finally(() => setLoading(false));
-  }, []);
 
   const apply = async (job) => {
     setStatus(null);
@@ -36,28 +26,13 @@ const BrowseJobs = () => {
       {status && <div className={status.type === 'error' ? styles.error : styles.success}>{status.message}</div>}
 
       <div className={styles.card}>
-        <h3>Open Jobs</h3>
-        {loading ? (
-          <p className={styles.muted}>Loading...</p>
-        ) : jobs.length === 0 ? (
-          <p className={styles.muted}>No open jobs right now.</p>
-        ) : (
-          <ul className={styles.plainList}>
-            {jobs.map((job) => (
-              <li key={job._id} className={styles.listItem}>
-                <span>
-                  <strong>{job.title}</strong>
-                  {job.postedBy?.companyName && ` - ${job.postedBy.companyName}`}
-                  {job.location && ` (${job.location})`}
-                  {job.pay && `, ${formatPay(job.pay)}`}
-                </span>
-                <Button small onClick={() => apply(job)}>
-                  Apply
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <JobSearch
+          renderAction={(job) => (
+            <Button small onClick={() => apply(job)}>
+              Apply
+            </Button>
+          )}
+        />
       </div>
     </div>
   );

@@ -7,6 +7,7 @@ import { formatPay, splitSkills } from '../../utils/helpers/jobs';
 import styles from './dashboard.module.css';
 
 const EMPTY_FORM = { title: '', description: '', skills: '', payMin: '', payMax: '', payPeriod: 'day', location: '' };
+const PAGE_SIZE = 10;
 
 const PAY_PERIODS = [
   { value: 'day', label: 'per day' },
@@ -24,17 +25,32 @@ const toFormField = (field) => {
 const JobPostings = () => {
   const { user } = useAuth();
   const [jobs, setJobs] = useState([]);
+  const [paging, setPaging] = useState({ page: 1, totalPages: 0, total: 0 });
   const [form, setForm] = useState(EMPTY_FORM);
   const [fieldErrors, setFieldErrors] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Read: load this contractor's jobs once when the section opens.
+  // Read: one page of this contractor's jobs. status=all is honoured because the logged-in contractor owns the
+  // list; without it the API would return open jobs only.
+  const loadPage = async (page, { signal } = {}) => {
+    const result = await contractorJobs(user.profile, { status: 'all', page, limit: PAGE_SIZE }, { signal });
+    setJobs(result.data);
+    setPaging({ page: result.page, totalPages: result.totalPages, total: result.total });
+    return result;
+  };
+
   useEffect(() => {
-    contractorJobs(user.profile)
-      .then(setJobs)
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false));
+    const controller = new AbortController();
+    loadPage(1, { signal: controller.signal })
+      .catch((err) => {
+        if (err.name !== 'AbortError') setError(err.message);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user.profile]);
 
   // Runs an API call and shows its error (if any) instead of crashing.
@@ -68,8 +84,8 @@ const JobPostings = () => {
     return payload;
   };
 
-  // Create: POST the form (the API sets the owner from the login), then reload the list. The reply carries
-  // only the contractor's id, so reloading is how the new job gets its populated company name.
+  // Create: POST the form (the API sets the owner from the login), then show page 1 again, where the newest job
+  // is. The reply carries only the contractor's id, so reloading is how the new job gets its populated company name.
   const onSubmit = async (e) => {
     e.preventDefault();
     setError('');
@@ -79,7 +95,7 @@ const JobPostings = () => {
 
     try {
       await jobsApi.create(payload);
-      setJobs(await contractorJobs(user.profile));
+      await loadPage(1);
       setForm(EMPTY_FORM);
     } catch (err) {
       if (err.details?.length) {
@@ -99,14 +115,16 @@ const JobPostings = () => {
       setJobs((list) => list.map((j) => (j._id === updated._id ? { ...j, status: updated.status } : j)));
     });
 
-  // Delete: DELETE, then drop the job from the list.
+  // Delete: DELETE, then reload the page (and step back one page if that was the last job on it).
   const remove = (job) => {
     if (!window.confirm(`Delete "${job.title}"?`)) return;
     run(async () => {
       await jobsApi.remove(job._id);
-      setJobs((list) => list.filter((j) => j._id !== job._id));
+      await loadPage(jobs.length === 1 && paging.page > 1 ? paging.page - 1 : paging.page);
     });
   };
+
+  const goToPage = (page) => run(() => loadPage(page));
 
   return (
     <div>
@@ -154,7 +172,7 @@ const JobPostings = () => {
       </div>
 
       <div className={styles.card}>
-        <h3>Your Job Listings</h3>
+        <h3>Your Job Listings{paging.total > 0 && ` (${paging.total})`}</h3>
         {loading ? (
           <p className={styles.muted}>Loading...</p>
         ) : jobs.length === 0 ? (
@@ -181,6 +199,19 @@ const JobPostings = () => {
               </li>
             ))}
           </ul>
+        )}
+        {paging.totalPages > 1 && (
+          <div className={styles.actions}>
+            <Button small variant="secondary" disabled={paging.page <= 1} onClick={() => goToPage(paging.page - 1)}>
+              Previous
+            </Button>
+            <span>
+              Page {paging.page} of {paging.totalPages}
+            </span>
+            <Button small variant="secondary" disabled={paging.page >= paging.totalPages} onClick={() => goToPage(paging.page + 1)}>
+              Next
+            </Button>
+          </div>
         )}
       </div>
     </div>

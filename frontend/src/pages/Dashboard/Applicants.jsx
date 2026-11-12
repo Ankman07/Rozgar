@@ -8,15 +8,18 @@ import styles from './dashboard.module.css';
 const Applicants = () => {
   const { user } = useAuth();
   const [groups, setGroups] = useState([]); // [{ job, applicants }]
+  const [totalJobs, setTotalJobs] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    contractorJobs(user.profile)
-      .then((jobs) =>
-        // One request per job; fine at this size, and pagination arrives in a later phase.
-        Promise.all(jobs.map(async (job) => ({ job, applicants: await applications.forJob(job._id) })))
-      )
+    // The job list is paginated now, so this screen shows the newest 50 jobs (the largest page the API allows).
+    contractorJobs(user.profile, { status: 'all', limit: 50 })
+      .then(({ data: jobs, total }) => {
+        setTotalJobs(total);
+        // One request per job; fine at this size.
+        return Promise.all(jobs.map(async (job) => ({ job, applicants: await applications.forJob(job._id) })));
+      })
       .then(setGroups)
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
@@ -42,6 +45,11 @@ const Applicants = () => {
     <div>
       <h2 className={styles.sectionTitle}>Application Management</h2>
       {error && <div className={styles.error}>{error}</div>}
+      {totalJobs > groups.length && (
+        <p className={styles.muted}>
+          Showing the newest {groups.length} of your {totalJobs} jobs.
+        </p>
+      )}
 
       {loading ? (
         <p className={styles.muted}>Loading...</p>
