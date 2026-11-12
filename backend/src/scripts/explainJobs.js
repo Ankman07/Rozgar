@@ -87,8 +87,22 @@ const countTimings = async (name, filter) => {
   return { name, total, clientMsMedian: Number(median(times).toFixed(1)) };
 };
 
+const countRow = (result) =>
+  result.error ? `| ${result.name} | MongoDB refused: ${result.error} | - |` : `| ${result.name} | ${result.total} | ${result.clientMsMedian} |`;
+
+// A query MongoDB refuses (for example $text without a text index) is a result too, not a reason to stop.
+const attempt = async (name, run) => {
+  try {
+    return await run();
+  } catch (err) {
+    return { name, error: err.message };
+  }
+};
+
 const row = (result) =>
-  `| ${result.name} | ${result.plan} | ${result.indexes} | ${result.nReturned} | ${result.keysExamined} | ${result.docsExamined} | ${result.inMemorySort ? 'yes' : 'no'} | ${result.serverMsMedian} | ${result.clientMsMedian} |`;
+  result.error
+    ? `| ${result.name} | MongoDB refused: ${result.error} | - | - | - | - | - | - | - |`
+    : `| ${result.name} | ${result.plan} | ${result.indexes} | ${result.nReturned} | ${result.keysExamined} | ${result.docsExamined} | ${result.inMemorySort ? 'yes' : 'no'} | ${result.serverMsMedian} | ${result.clientMsMedian} |`;
 
 const HEADER = [
   '| query | plan (top down) | index used | returned | keys examined | docs examined | in-memory SORT | median ms (server) | median ms (client) |',
@@ -102,6 +116,8 @@ const QUERIES = [
   ['keyword only', { q: 'plumber' }],
   ['keyword + location', { q: 'plumber', location: 'pune' }],
   ['pay range (day, 600 to 900)', { period: 'day', minPay: 600, maxPay: 900 }],
+  ['pay range, rare (day, 1700 to 1800)', { period: 'day', minPay: 1700, maxPay: 1800 }],
+  ['sort by highest pay (day)', { period: 'day', sort: 'payHigh' }],
   ['default list, page 1', { page: 1 }],
   ['default list, page 500', { page: 500 }],
   ['default list, page 2000', { page: 2000 }],
@@ -115,10 +131,12 @@ const COUNTS = [
   ['count: keyword + location', apiQuery({ q: 'plumber', location: 'pune' }).filter],
 ];
 
-// The "what not to do" baseline: a case-insensitive regular expression on location, which cannot use an index.
-const regexQuery = () => {
+// The "what not to do" baseline: a case-insensitive regular expression on location, which cannot use an index to
+// find matches. With a sort index and a limit, MongoDB can stop early once it has one page of matches, so a
+// regex that matches nothing (the worst case) is measured too.
+const regexQuery = (pattern = /pune/i) => {
   const base = apiQuery({});
-  return { ...base, filter: { status: 'open', location: /pune/i } };
+  return { ...base, filter: { status: 'open', location: pattern } };
 };
 
 // Temporary indexes for comparing designs. They are created, used with hint(), and dropped again.
@@ -129,30 +147,70 @@ const EXPERIMENT_INDEXES = [
   { name: 'tmp_wrong_no_sort', keys: { status: 1, locationKey: 1 } },
   { name: 'tmp_pay_equality_range', keys: { status: 1, 'pay.period': 1, 'pay.max': 1 } },
   { name: 'tmp_pay_esr', keys: { status: 1, 'pay.period': 1, createdAt: -1, 'pay.max': 1 } },
+  { name: 'tmp_skill_plan', keys: { status: 1, skills: 1, createdAt: -1 } },
+  { name: 'tmp_skill_plan_id', keys: { status: 1, skills: 1, createdAt: -1, _id: -1 } },
+  { name: 'tmp_default_id', keys: { status: 1, createdAt: -1, _id: -1 } },
+  { name: 'tmp_payhigh', keys: { status: 1, 'pay.period': 1, 'pay.max': -1, createdAt: -1, _id: -1 } },
 ];
 
 const runExperiments = async () => {
-  const existing = new Set((await Job.collection.indexes()).map((index) => index.name));
+  const existingIndexes = await Job.collection.indexes();
+  const existing = new Set(existingIndexes.map((index) => index.name));
   for (const { name } of EXPERIMENT_INDEXES) {
     if (existing.has(name)) throw new Error(`Refusing to run ${SCRIPT}: the temporary index ${name} already exists. Nothing was changed.`);
   }
 
+  // MongoDB will not build a second index with the same keys. If a real index already has them, hint that one
+  // instead of creating a temporary copy. Only the indexes this function creates are ever dropped.
+  const sameKeys = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const alias = {};
+  const toCreate = [];
+  for (const experiment of EXPERIMENT_INDEXES) {
+    const real = existingIndexes.find((index) => sameKeys(index.key, experiment.keys));
+    if (real) alias[experiment.name] = real.name;
+    else toCreate.push(experiment);
+  }
+  const hintFor = (name) => alias[name] ?? name;
+
   const results = [];
   try {
-    for (const { name, keys } of EXPERIMENT_INDEXES) await Job.collection.createIndex(keys, { name });
+    for (const { name, keys } of toCreate) await Job.collection.createIndex(keys, { name });
 
     const location = apiQuery({ location: 'pune' });
     for (const name of ['tmp_plan', 'tmp_plan_id', 'tmp_wrong_sort_first', 'tmp_wrong_no_sort']) {
-      results.push(await measure(`location + newest, hint ${name}`, location, { hint: name }));
+      results.push(await measure(`location + newest, hint ${hintFor(name)}`, location, { hint: hintFor(name) }));
     }
 
-    const pay = apiQuery({ period: 'day', minPay: 600, maxPay: 900 });
-    for (const name of ['tmp_pay_equality_range', 'tmp_pay_esr']) {
-      results.push(await measure(`pay range, hint ${name}`, pay, { hint: name }));
+    const skill = apiQuery({ skill: 'welding' });
+    for (const name of ['tmp_skill_plan', 'tmp_skill_plan_id']) {
+      results.push(await measure(`skill + newest, hint ${hintFor(name)}`, skill, { hint: hintFor(name) }));
     }
-    results.push(await measure('pay range, no hint (planner chooses, temp indexes present)', pay));
+
+    // The unfiltered list (open jobs, newest first), at the first page and two deep ones.
+    for (const page of [1, 500, 2000]) {
+      const hint = hintFor('tmp_default_id');
+      results.push(await measure(`default list page ${page}, hint ${hint}`, apiQuery({ page }), { hint }));
+    }
+
+    // Sorting by highest pay, with and without an index that matches the sort.
+    const payHigh = apiQuery({ period: 'day', sort: 'payHigh' });
+    results.push(await measure(`sort by highest pay (day), hint ${hintFor('tmp_payhigh')}`, payHigh, { hint: hintFor('tmp_payhigh') }));
+    results.push(await measure('sort by highest pay (day), no hint (planner chooses)', payHigh));
+
+    // A wide pay filter (matches most jobs) and a narrow one (matches few).
+    const payFilters = [
+      ['pay wide (day, 600 to 900)', { period: 'day', minPay: 600, maxPay: 900 }],
+      ['pay narrow (day, 1300 to 1500)', { period: 'day', minPay: 1300, maxPay: 1500 }],
+    ];
+    for (const [label, params] of payFilters) {
+      const pay = apiQuery(params);
+      for (const name of ['tmp_pay_equality_range', 'tmp_pay_esr']) {
+        results.push(await measure(`${label}, hint ${name}`, pay, { hint: name }));
+      }
+      results.push(await measure(`${label}, no hint (planner chooses, temp indexes present)`, pay));
+    }
   } finally {
-    for (const { name } of EXPERIMENT_INDEXES) {
+    for (const { name } of toCreate) {
       await Job.collection.dropIndex(name).catch(() => {}); // only ever drops the tmp_* indexes created above
     }
   }
@@ -181,19 +239,26 @@ const main = async () => {
 
     console.log(HEADER.join('\n'));
     for (const [name, params] of QUERIES) {
-      const result = await measure(name, apiQuery(params));
+      const result = await attempt(name, () => measure(name, apiQuery(params)));
       results.queries.push(result);
       console.log(row(result));
     }
-    const regex = await measure('BASELINE what not to do: case-insensitive regex on location', regexQuery());
-    results.queries.push(regex);
-    console.log(row(regex));
+    const regexQueries = [
+      ['BASELINE what not to do: case-insensitive regex on location', regexQuery()],
+      ['what not to do, worst case: regex that matches nothing', regexQuery(/nowhere/i)],
+    ];
+    for (const [regexName, query] of regexQueries) {
+      const regex = await attempt(regexName, () => measure(regexName, query));
+      results.queries.push(regex);
+      console.log(row(regex));
+    }
 
     console.log('\n| count query | total | median ms (client) |\n| --- | --- | --- |');
-    for (const [name, filter] of COUNTS) {
-      const result = await countTimings(name, filter);
+    const allCounts = [...COUNTS, ['count: case-insensitive regex on location (what not to do)', { status: 'open', location: /pune/i }]];
+    for (const [name, filter] of allCounts) {
+      const result = await attempt(name, () => countTimings(name, filter));
       results.counts.push(result);
-      console.log(`| ${result.name} | ${result.total} | ${result.clientMsMedian} |`);
+      console.log(countRow(result));
     }
 
     if (experiments) {

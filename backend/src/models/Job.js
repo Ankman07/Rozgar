@@ -59,11 +59,22 @@ jobSchema.index(
   { title: 'text', description: 'text', skills: 'text' },
   { name: 'jobs_text', weights: { title: 10, skills: 5, description: 1 }, default_language: 'english' }
 );
-// Location filter, newest first: GET /api/jobs?location=... Follows ESR: equality fields (status, locationKey)
-// first, then the sort field (createdAt).
-jobSchema.index({ status: 1, locationKey: 1, createdAt: -1 }, { name: 'jobs_status_location_created' });
+// The three indexes below follow ESR (Equality fields first, then Sort fields, then Range fields). Each ends in
+// _id because the API sorts by createdAt and then _id (a tiebreaker for jobs that share a createdAt). Without
+// _id in the index MongoDB cannot return rows already in that order, and falls back to an in-memory SORT:
+// measured with explain() in docs/metrics.md.
+//
+// Location filter, newest first: GET /api/jobs?location=...
+jobSchema.index({ status: 1, locationKey: 1, createdAt: -1, _id: -1 }, { name: 'jobs_status_location_created' });
 // Skill filter, newest first: GET /api/jobs?skill=... A multikey index, because `skills` is an array.
-jobSchema.index({ status: 1, skills: 1, createdAt: -1 }, { name: 'jobs_status_skills_created' });
+jobSchema.index({ status: 1, skills: 1, createdAt: -1, _id: -1 }, { name: 'jobs_status_skills_created' });
+// The unfiltered list, newest first (the most-read query, and the deep pages of it). The planner also uses it for
+// pay-range filters, by walking the newest jobs and stopping after one page of matches. Indexes built for the
+// pay range itself were measured and were slower (docs/metrics.md), so there is none.
+jobSchema.index({ status: 1, createdAt: -1, _id: -1 }, { name: 'jobs_status_created' });
+// Sorting by highest pay: GET /api/jobs?sort=payHigh&period=... Equality fields (status, period), then the sort
+// fields. Without it the sort happens in memory over every open job (measured: 524 ms against 1 ms).
+jobSchema.index({ status: 1, 'pay.period': 1, 'pay.max': -1, createdAt: -1, _id: -1 }, { name: 'jobs_status_period_pay' });
 
 // Keeps locationKey in step with location. On save it runs before validation.
 jobSchema.pre('validate', function setLocationKey() {
