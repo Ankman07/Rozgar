@@ -46,8 +46,8 @@ export const contractorRouter = crudRouter(Contractor, {
 export const jobRouter = crudRouter(Job, {
   populate: { path: 'postedBy', select: CONTRACTOR_PUBLIC_FIELDS },
   writable: {
-    create: ['title', 'description', 'skills', 'payScale', 'location'],
-    update: ['title', 'description', 'skills', 'payScale', 'location', 'status'],
+    create: ['title', 'description', 'skills', 'pay', 'location'],
+    update: ['title', 'description', 'skills', 'pay', 'location', 'status'],
   },
   // The owner comes from the verified token, never from the body.
   setOnCreate: (req) => ({ postedBy: req.user.profile }),

@@ -15,9 +15,33 @@ test('plain values are kept: strings, numbers and booleans', () => {
   assert.deepEqual(pickWritable({ a: 'x', b: 0, c: false }, ['a', 'b', 'c']), { a: 'x', b: 0, c: false });
 });
 
-test('nested objects, arrays and null are ignored, which blocks query operators', () => {
-  const body = { title: { $ne: null }, skills: ['a', 'b'], location: null, payScale: '800' };
-  assert.deepEqual(pickWritable(body, ['title', 'skills', 'location', 'payScale']), { payScale: '800' });
+test('null and query operators are ignored', () => {
+  const body = { title: { $ne: null }, location: null, description: { $gt: 1 }, status: 'open' };
+  assert.deepEqual(pickWritable(body, ['title', 'location', 'description', 'status']), { status: 'open' });
+});
+
+test('an array of plain values is kept, but an array holding objects is not', () => {
+  assert.deepEqual(pickWritable({ skills: ['welding', 'masonry'] }, ['skills']), { skills: ['welding', 'masonry'] });
+  assert.deepEqual(pickWritable({ skills: [{ $ne: 1 }] }, ['skills']), {});
+  assert.deepEqual(pickWritable({ skills: [['nested']] }, ['skills']), {});
+});
+
+test('a one-level object of plain values is kept (for example pay)', () => {
+  const pay = { min: 500, max: 800, period: 'day' };
+  assert.deepEqual(pickWritable({ pay }, ['pay']), { pay });
+});
+
+test('an object with an operator key, a dotted key, a forbidden key or a deeper object is dropped', () => {
+  assert.deepEqual(pickWritable({ pay: { $set: 1 } }, ['pay']), {});
+  assert.deepEqual(pickWritable({ pay: { 'a.b': 1 } }, ['pay']), {});
+  assert.deepEqual(pickWritable({ pay: JSON.parse('{"__proto__": 1}') }, ['pay']), {});
+  assert.deepEqual(pickWritable({ pay: { min: { $gt: 0 } } }, ['pay']), {});
+  assert.deepEqual(pickWritable({ pay: { min: { deeper: { x: 1 } } } }, ['pay']), {});
+});
+
+test('a class instance or a Date is not a plain object', () => {
+  assert.deepEqual(pickWritable({ pay: new Date() }, ['pay']), {});
+  assert.deepEqual(pickWritable({ pay: new Map() }, ['pay']), {});
 });
 
 test('__proto__ keys in a JSON body are ignored and do not pollute anything', () => {

@@ -3,15 +3,29 @@ import { useAuth } from '../../auth/AuthContext';
 import Button from '../../components/Button';
 import Inputs from '../../components/Inputs';
 import { contractorJobs, jobs as jobsApi } from '../../services/api';
+import { formatPay, splitSkills } from '../../utils/helpers/jobs';
 import styles from './dashboard.module.css';
 
-const EMPTY_FORM = { title: '', description: '', skills: '', payScale: '', location: '' };
+const EMPTY_FORM = { title: '', description: '', skills: '', payMin: '', payMax: '', payPeriod: 'day', location: '' };
+
+const PAY_PERIODS = [
+  { value: 'day', label: 'per day' },
+  { value: 'month', label: 'per month' },
+];
+
+// The API names fields like "pay.max" or "skills.2"; the form uses payMax and skills.
+const toFormField = (field) => {
+  if (field.startsWith('skills')) return 'skills';
+  if (field.startsWith('pay.')) return `pay${field.slice(4).charAt(0).toUpperCase()}${field.slice(5)}`;
+  return field;
+};
 
 // Contractor "Job Posting" section: the CRUD demo, talking to the Express jobs API as the logged-in contractor.
 const JobPostings = () => {
   const { user } = useAuth();
   const [jobs, setJobs] = useState([]);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [fieldErrors, setFieldErrors] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -33,17 +47,48 @@ const JobPostings = () => {
     }
   };
 
-  const onChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
+  const onChange = (e) => {
+    setForm({ ...form, [e.target.name]: e.target.value });
+    if (fieldErrors[e.target.name]) setFieldErrors({ ...fieldErrors, [e.target.name]: undefined });
+  };
+
+  // Builds the request body: skills as a list, pay as numbers. Returns null (and sets errors) if pay is half filled.
+  const toPayload = () => {
+    const payload = { title: form.title, description: form.description, location: form.location };
+    const skills = splitSkills(form.skills);
+    if (skills.length > 0) payload.skills = skills;
+
+    const hasMin = form.payMin !== '';
+    const hasMax = form.payMax !== '';
+    if (hasMin !== hasMax) {
+      setFieldErrors({ [hasMin ? 'payMax' : 'payMin']: 'Enter both a minimum and a maximum, or leave both empty' });
+      return null;
+    }
+    if (hasMin) payload.pay = { min: Number(form.payMin), max: Number(form.payMax), period: form.payPeriod };
+    return payload;
+  };
 
   // Create: POST the form (the API sets the owner from the login), then reload the list. The reply carries
   // only the contractor's id, so reloading is how the new job gets its populated company name.
-  const onSubmit = (e) => {
+  const onSubmit = async (e) => {
     e.preventDefault();
-    run(async () => {
-      await jobsApi.create(form);
+    setError('');
+    setFieldErrors({});
+    const payload = toPayload();
+    if (!payload) return;
+
+    try {
+      await jobsApi.create(payload);
       setJobs(await contractorJobs(user.profile));
       setForm(EMPTY_FORM);
-    });
+    } catch (err) {
+      if (err.details?.length) {
+        // Show the API's complaints beside the fields they belong to.
+        setFieldErrors(Object.fromEntries(err.details.map(({ field, message }) => [toFormField(field), message])));
+      } else {
+        setError(err.message);
+      }
+    }
   };
 
   // Update: PATCH only the status field. The reply is not populated, so keep the job on screen
@@ -71,13 +116,14 @@ const JobPostings = () => {
       <div className={styles.card}>
         <h3>Create New Job Listing</h3>
         <form className={styles.form} onSubmit={onSubmit}>
-          <Inputs label="Job Title:" id="title" type="text" value={form.title} onChange={onChange} required />
+          <Inputs label="Job Title:" id="title" type="text" value={form.title} onChange={onChange} error={fieldErrors.title} required />
           <Inputs
             label="Job Description:"
             id="description"
             multiline
             value={form.description}
             onChange={onChange}
+            error={fieldErrors.description}
             required
           />
           <Inputs
@@ -86,9 +132,21 @@ const JobPostings = () => {
             type="text"
             value={form.skills}
             onChange={onChange}
+            error={fieldErrors.skills}
+            hint="For example: welding, masonry. Up to 15 skills."
           />
-          <Inputs label="Pay Scale:" id="payScale" type="text" value={form.payScale} onChange={onChange} />
-          <Inputs label="Location:" id="location" type="text" value={form.location} onChange={onChange} />
+          <Inputs label="Minimum Pay:" id="payMin" type="number" min="0" value={form.payMin} onChange={onChange} error={fieldErrors.payMin} />
+          <Inputs label="Maximum Pay:" id="payMax" type="number" min="0" value={form.payMax} onChange={onChange} error={fieldErrors.payMax} />
+          <Inputs
+            label="Pay Period:"
+            id="payPeriod"
+            options={PAY_PERIODS}
+            placeholder="Choose a period"
+            value={form.payPeriod}
+            onChange={onChange}
+            error={fieldErrors.payPeriod}
+          />
+          <Inputs label="Location:" id="location" type="text" value={form.location} onChange={onChange} error={fieldErrors.location} />
           <div>
             <Button type="submit">Post Job</Button>
           </div>
@@ -109,7 +167,7 @@ const JobPostings = () => {
                   <strong>{job.title}</strong>
                   {job.postedBy?.companyName && ` - ${job.postedBy.companyName}`}
                   {job.location && ` - ${job.location}`}
-                  {job.payScale && ` (${job.payScale})`}
+                  {job.pay && ` (${formatPay(job.pay)})`}
                   {job.status === 'closed' && ' [closed]'}
                 </span>
                 <span className={styles.actions}>

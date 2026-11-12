@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import Button from '../../components/Button';
 import { applications, jobs as jobsApi } from '../../services/api';
+import { formatPay } from '../../utils/helpers/jobs';
 import styles from './dashboard.module.css';
 
 // Laborer "Browse Jobs" section: lists open jobs and applies to one as the logged-in laborer.
@@ -48,7 +49,7 @@ const BrowseJobs = () => {
                   <strong>{job.title}</strong>
                   {job.postedBy?.companyName && ` - ${job.postedBy.companyName}`}
                   {job.location && ` (${job.location})`}
-                  {job.payScale && `, ${job.payScale}`}
+                  {job.pay && `, ${formatPay(job.pay)}`}
                 </span>
                 <Button small onClick={() => apply(job)}>
                   Apply

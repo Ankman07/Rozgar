@@ -10,6 +10,7 @@ import {
   text,
   toAadhaarLast4,
 } from './fields.js';
+import { MAX_SKILL_LENGTH, MAX_SKILLS, normalizeSkills } from '../utils/jobFields.js';
 
 // One schema per request body. Fields that are not listed are dropped, so a handler only ever sees
 // what it expects. Each schema runs before the handler (see middleware/validate.js).
@@ -35,11 +36,33 @@ const contractorFields = z.object({
   operationalLocation: optional(text(100)),
 });
 
+// A list of skills, normalized the same way as the stored values (trimmed, lowercase, no duplicates).
+export const skillsSchema = z
+  .array(
+    z
+      .string({ error: 'Each skill must be text' })
+      .trim()
+      .min(1, 'A skill cannot be empty')
+      .max(MAX_SKILL_LENGTH, `A skill can be at most ${MAX_SKILL_LENGTH} characters`),
+    { error: 'Skills must be a list' }
+  )
+  .max(MAX_SKILLS, `A job can list at most ${MAX_SKILLS} skills`)
+  .transform(normalizeSkills);
+
+// Pay as numbers. They must be real numbers, not text: "" must not quietly become 0.
+export const paySchema = z
+  .object({
+    min: z.number({ error: 'Minimum pay must be a number' }).min(0, 'Pay cannot be negative').max(10_000_000, 'Pay is too large'),
+    max: z.number({ error: 'Maximum pay must be a number' }).min(0, 'Pay cannot be negative').max(10_000_000, 'Pay is too large'),
+    period: z.enum(['day', 'month'], { error: 'Pay period must be "day" or "month"' }),
+  })
+  .refine((pay) => pay.max >= pay.min, { error: 'Maximum pay must be at least the minimum', path: ['max'] });
+
 const jobFields = z.object({
   title: requiredText('Title', 120),
   description: requiredText('Description', 2000),
-  skills: optional(text(300)),
-  payScale: optional(text(100)),
+  skills: optional(skillsSchema),
+  pay: optional(paySchema),
   location: optional(text(100)),
 });
 
