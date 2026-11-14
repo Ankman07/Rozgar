@@ -141,3 +141,9 @@
   border: 1px solid #f5c6cb;
   color: #721c24;
 }
+
+.privacy {
+  margin: 0 0 1rem;
+  font-size: 0.8rem;
+  color: #666;
+}

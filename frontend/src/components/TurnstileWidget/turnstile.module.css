@@ -1,0 +1,32 @@
+.wrapper {
+  margin: 0 0 1rem;
+}
+
+/* Room for the widget (65 px) before it appears, so the form does not jump. */
+.widget {
+  min-height: 65px;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.widget[hidden] {
+  display: none;
+}
+
+.note {
+  margin: 0.25rem 0 0;
+  font-size: 0.85rem;
+  color: #666;
+}
+
+.problem {
+  padding: 0.75rem 1rem;
+  border: 1px solid #f5c6cb;
+  border-radius: 5px;
+  background-color: #f8d7da;
+  color: #721c24;
+}
+
+.problem p {
+  margin: 0 0 0.5rem;
+}

@@ -41,6 +41,7 @@ const request = async (method, path, body, { signal } = {}) => {
     const error = new Error(data.error ?? `Request failed with status ${response.status}`);
     error.status = response.status; // lets callers react to a specific case, e.g. 409 "already applied"
     error.details = data.details; // [{ field, message }] from validation errors (400)
+    error.code = data.code; // a stable machine-readable reason, e.g. 'captcha_failed'. Read this, not the message.
     if (response.status === 429) {
       // Seconds until the rate limit allows another try. The header is the standard source; the body repeats it
       // because a browser on another origin can only read headers the API exposes.
