@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { homeFor, useAuth } from '../../auth/AuthContext';
 import Button from '../../components/Button';
 import Inputs from '../../components/Inputs';
+import TurnstileWidget from '../../components/TurnstileWidget';
+import { captchaMessage } from '../../utils/captchaMessages';
 import { useCountdown } from '../../utils/hooks/useCountdown';
 import styles from './login.module.css';
 
@@ -13,6 +15,8 @@ const Login = () => {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const wait = useCountdown(); // runs after a 429 "too many attempts"
+  const [token, setToken] = useState(''); // the captcha proof; empty until the widget has produced one
+  const widget = useRef(null);
 
   // Someone who is already logged in has no reason to see the form.
   if (user) return <Navigate to={homeFor(user.role)} replace />;
@@ -21,10 +25,11 @@ const Login = () => {
 
   const onSubmit = async (e) => {
     e.preventDefault();
+    if (!token) return; // never send the form without a token (the button is disabled, but Enter can submit too)
     setError('');
     setSubmitting(true);
     try {
-      const loggedIn = await login(form.email, form.password);
+      const loggedIn = await login(form.email, form.password, token);
       navigate(homeFor(loggedIn.role), { replace: true });
     } catch (err) {
       if (err.status === 429) {
@@ -32,9 +37,12 @@ const Login = () => {
         wait.start(err.retryAfter);
       } else {
         // The server gives the same message for an unknown email and a wrong password on purpose.
-        setError(err.message);
+        setError(captchaMessage(err) ?? err.message);
       }
       setSubmitting(false);
+      // A token works once. Whatever went wrong, ask the widget for a new one.
+      setToken('');
+      widget.current?.reset();
     }
   };
 
@@ -55,6 +63,7 @@ const Login = () => {
             onChange={onChange}
             required
           />
+          <TurnstileWidget ref={widget} action="login" onToken={setToken} onExpire={() => setToken('')} />
           {wait.remaining > 0 ? (
             <p role="alert" className={styles.error}>
               Too many attempts. Try again in {wait.remaining} {wait.remaining === 1 ? 'second' : 'seconds'}.
@@ -66,7 +75,7 @@ const Login = () => {
               </p>
             )
           )}
-          <Button type="submit" fullWidth disabled={submitting || wait.remaining > 0}>
+          <Button type="submit" fullWidth disabled={submitting || wait.remaining > 0 || !token}>
             {submitting ? 'Logging in...' : 'Login'}
           </Button>
         </form>

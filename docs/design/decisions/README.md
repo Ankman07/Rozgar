@@ -48,5 +48,10 @@ What gets easier, what gets harder, what we must remember later.
 | [024 Single-flight loads and TTL jitter](024-single-flight-and-ttl-jitter.md) | accepted |
 | [025 Rate limit policy and a Redis store](025-rate-limit-policy-and-redis-store.md) | accepted |
 | [026 Do not cache the auth user lookup](026-not-caching-auth-user-lookup.md) | accepted |
+| [027 Turnstile tokens are verified on the server](027-turnstile-verified-on-the-server.md) | accepted |
+| [028 The captcha check fails closed](028-captcha-fails-closed.md) | accepted |
+| [029 Check order: cheap before expensive](029-check-order-cheap-before-expensive.md) | accepted |
+| [030 Cloudflare's test keys instead of an off switch](030-test-keys-instead-of-an-off-switch.md) | accepted |
+| [031 Tokens work once, so the widget is reset after every submit](031-single-use-token-and-widget-reset.md) | accepted |
 
-Records 001 and 002 were written after the fact from existing code. Records 003 to 007 were written with the Phase 2 code, 008 to 014 with the Phase 3 code, 015 to 020 with the Phase 4 code, and 021 to 026 with the Phase 5 code.
+Records 001 and 002 were written after the fact from existing code. Records 003 to 007 were written with the Phase 2 code, 008 to 014 with the Phase 3 code, 015 to 020 with the Phase 4 code, 021 to 026 with the Phase 5 code, and 027 to 031 with the Phase 6 code.

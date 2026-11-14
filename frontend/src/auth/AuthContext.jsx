@@ -35,7 +35,11 @@ export const AuthProvider = ({ children }) => {
     return user;
   }, []);
 
-  const login = useCallback(async (email, password) => startSession((await auth.login({ email, password })).token), [startSession]);
+  // turnstileToken is the proof from the captcha widget. The API checks it with Cloudflare before anything else.
+  const login = useCallback(
+    async (email, password, turnstileToken) => startSession((await auth.login({ email, password, turnstileToken })).token),
+    [startSession]
+  );
   const register = useCallback(async (data) => startSession((await auth.register(data)).token), [startSession]);
 
   // Logging out only discards the token on this device. It stays valid until it expires (1 hour);

@@ -34,7 +34,8 @@ Then set `REDIS_URL=redis://localhost:6379` in `.env`. With `allkeys-lru`, Redis
 | `src/middleware/auth.js` | Authentication (`requireAuth`, `optionalAuth`) and authorization (`requireRole`, `requireOwner`) |
 | `src/cache/` | The Redis connection that cannot take the API down, the cache-aside service, the canonical cache key, and the model hooks that invalidate it |
 | `src/middleware/rateLimiters.js` | The four rate limit policies, the Redis-backed store, and how the client address is chosen |
-| `benchmarks/` | The load test for the job list (`jobsList.js`) and its helpers |
+| `src/services/turnstile.js`, `src/middleware/requireTurnstile.js`, `src/config/turnstile.js` | Checking a captcha token with Cloudflare (fails closed, never throws, never logs the token), how the result becomes a status and `code`, and the validated settings |
+| `benchmarks/` | The load test for the job list (`jobsList.js`), the Turnstile latency script (`turnstileLatency.js`) and helpers |
 | `src/utils/jobQuery.js`, `src/utils/paginate.js` | How search parameters become a MongoDB filter and sort, and how pages are cut (pure functions, no database) |
 | `src/models/Job.js` | The job schema and its indexes, each with a comment saying which query it serves |
 | `src/scripts/` | The benchmark scripts used to measure the indexes (see its README) |
@@ -47,8 +48,8 @@ Then set `REDIS_URL=redis://localhost:6379` in `.env`. With `allkeys-lru`, Redis
 
 | Method + URL | Body | Success | Errors |
 | --- | --- | --- | --- |
-| `POST /api/auth/register` | `{ email, password, role, profile }` | 201 + `{ token, user }` | 400 validation (with `details`), 409 email taken |
-| `POST /api/auth/login` | `{ email, password }` | 200 + `{ token, user }` | 400 validation, 401 invalid email or password |
+| `POST /api/auth/register` | `{ email, password, role, profile, turnstileToken }` | 201 + `{ token, user }` | 400 validation (with `details`), 400 `captcha_required` / `captcha_failed`, 409 email taken, 429, 503 `captcha_unavailable` |
+| `POST /api/auth/login` | `{ email, password, turnstileToken }` | 200 + `{ token, user }` | 400 validation, 400 `captcha_required` / `captcha_failed`, 401 invalid email or password, 429, 503 `captcha_unavailable` |
 | `GET /api/auth/me` | | 200 + `{ user, profile }` | 401 |
 
 - `role` must be `laborer` or `contractor`. `role: "admin"` is refused (400).
@@ -59,11 +60,19 @@ Then set `REDIS_URL=redis://localhost:6379` in `.env`. With `allkeys-lru`, Redis
 - Send the token as `Authorization: Bearer $TOKEN`. It lasts `JWT_EXPIRES_IN` (1 hour by default). **401** means not logged in (no, bad or expired token); **403** means logged in but not allowed.
 - There is no logout endpoint: the client discards the token, and it stays valid until it expires. There are no refresh tokens, no revocation, no password reset and no email verification.
 
+### Turnstile on register and login
+
+Both routes run `validate`, then the rate limiters, then `requireTurnstile(action)`, then the handler (the general `/api` limiter and the JSON parser run before the router). `requireTurnstile` takes `turnstileToken` out of the body (nothing after it, and nothing stored, ever sees it), asks `verifyTurnstile` (`src/services/turnstile.js`) to check it with Cloudflare, and answers: no token `400 captcha_required` (Cloudflare is not called); invalid, expired, reused, wrong `action` or wrong `hostname` `400 captcha_failed`; Cloudflare unreachable, slow (`TURNSTILE_TIMEOUT_MS`, 3000 by default) or answering something unexpected `503 captcha_unavailable`. It fails closed: a gate that opens when it cannot check protects nothing, and this differs from the Redis cache, which fails open because it is only an optimization. A request that fails the captcha still counts against the rate limiters, because they run first.
+
+The token is sent with its `action` (`register` or `login`) and the API requires the same `action` back, so a token earned on one form cannot be replayed on the other. A token works once and lasts about 5 minutes. The client address is sent to Cloudflare as `remoteip`: it is the same address the rate limiter uses, so it is only as reliable as `TRUST_PROXY`. The token is never logged; only Cloudflare's documented error codes are.
+
+Settings (see `.env.example`): `TURNSTILE_SECRET_KEY` (required; the server refuses to start without it, and in production also refuses Cloudflare's published test secrets), `TURNSTILE_ALLOWED_HOSTNAMES` (default `localhost`), `TURNSTILE_TIMEOUT_MS`, and `TURNSTILE_VERIFY_URL` (development only, to point the check at a closed port and see the 503 path; refused in production). There is no setting that turns the check off: development and tests use Cloudflare's test keys, which run the real code path with a fixed outcome. The `action` and `hostname` checks are enforced only with a real secret, because the test secrets return a dummy hostname (`example.com`) and no action. The key tables, how to create a widget and the privacy note are in the [root README](../README.md#turnstile-the-captcha-check). `node benchmarks/turnstileLatency.js` measures the added latency (real calls to Cloudflare with the test secret).
+
 ```
 curl -X POST localhost:5000/api/auth/register -H "Content-Type: application/json" \
-  -d '{"email":"acme@example.com","password":"correct horse","role":"contractor","profile":{"companyName":"Acme","businessType":"Construction","contactDetails":"9876543210","pan":"ABCDE1234F"}}'
+  -d '{"email":"acme@example.com","password":"correct horse","role":"contractor","profile":{"companyName":"Acme","businessType":"Construction","contactDetails":"9876543210","pan":"ABCDE1234F"},"turnstileToken":"XXXX.DUMMY.TOKEN.XXXX"}'
 curl -X POST localhost:5000/api/auth/login -H "Content-Type: application/json" \
-  -d '{"email":"acme@example.com","password":"correct horse"}'
+  -d '{"email":"acme@example.com","password":"correct horse","turnstileToken":"XXXX.DUMMY.TOKEN.XXXX"}'
 TOKEN=<the token from the response>
 curl localhost:5000/api/auth/me -H "Authorization: Bearer $TOKEN"
 ```

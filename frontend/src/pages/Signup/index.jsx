@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { homeFor, useAuth } from '../../auth/AuthContext';
 import Button from '../../components/Button';
 import Inputs from '../../components/Inputs';
+import TurnstileWidget from '../../components/TurnstileWidget';
+import { captchaMessage } from '../../utils/captchaMessages';
 import { useCountdown } from '../../utils/hooks/useCountdown';
 import styles from './signup.module.css';
 
@@ -69,6 +71,8 @@ const Signup = () => {
   const [fieldErrors, setFieldErrors] = useState({}); // { fieldName: message } from the API
   const [error, setError] = useState(''); // an error that belongs to no single field
   const wait = useCountdown(); // runs after a 429 "too many sign-ups"
+  const [token, setToken] = useState(''); // the captcha proof; empty until the widget has produced one
+  const widget = useRef(null);
 
   // Someone who is already logged in has no reason to see the form.
   if (user) return <Navigate to={homeFor(user.role)} replace />;
@@ -97,7 +101,7 @@ const Signup = () => {
 
     const steps = Object.keys(errors).map((name) => FIELD_STEP[tab][name]).filter(Boolean);
     if (steps.length === 0) {
-      setError(err.message);
+      setError(captchaMessage(err) ?? err.message);
     } else {
       setStep(Math.min(...steps));
     }
@@ -110,7 +114,7 @@ const Signup = () => {
     setFieldErrors({});
     try {
       const profile = Object.fromEntries(PROFILE_FIELDS[tab].map((name) => [name, form[name]]));
-      const loggedIn = await register({ email: form.email, password: form.password, role: tab, profile });
+      const loggedIn = await register({ email: form.email, password: form.password, role: tab, profile, turnstileToken: token });
       navigate(homeFor(loggedIn.role), { replace: true });
     } catch (err) {
       if (err.status === 429) {
@@ -119,6 +123,9 @@ const Signup = () => {
         showServerErrors(err);
       }
       setSubmitting(false);
+      // A token works once. Whatever went wrong, ask the widget for a new one.
+      setToken('');
+      widget.current?.reset();
     }
   };
 
@@ -126,10 +133,12 @@ const Signup = () => {
     e.preventDefault(); // native required-field validation has already run for the visible step
     if (step < MAX_STEPS[tab]) {
       setStep(step + 1);
-    } else {
-      submit();
+    } else if (token) {
+      submit(); // never send the form without a token (the button is disabled, but Enter can submit too)
     }
   };
+
+  const lastStep = step === MAX_STEPS[tab];
 
   // Field ids double as keys into `form`, since Inputs uses `id` as the input name.
   const field = (label, name, props = {}) => (
@@ -240,6 +249,15 @@ const Signup = () => {
               </div>
             </section>
           )}
+          {/* Only on the last step: the token lasts 5 minutes, so it is requested when the user is about to submit. */}
+          {lastStep && (
+            <>
+              <TurnstileWidget ref={widget} action="register" onToken={setToken} onExpire={() => setToken('')} />
+              <p className={styles.privacy}>
+                To prevent abuse, this form uses Cloudflare Turnstile, a service from Cloudflare that runs a check in your browser.
+              </p>
+            </>
+          )}
           {wait.remaining > 0 ? (
             <p role="alert" className={`${styles.status} ${styles.error}`}>
               Too many attempts. Try again in {wait.remaining} {wait.remaining === 1 ? 'second' : 'seconds'}.
@@ -259,8 +277,8 @@ const Signup = () => {
             ) : (
               <span />
             )}
-            <Button type="submit" disabled={submitting || (step === MAX_STEPS[tab] && wait.remaining > 0)}>
-              {step === MAX_STEPS[tab] ? 'Submit' : 'Next'}
+            <Button type="submit" disabled={submitting || (lastStep && (wait.remaining > 0 || !token))}>
+              {lastStep ? 'Submit' : 'Next'}
             </Button>
           </div>
         </form>

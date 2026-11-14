@@ -357,3 +357,67 @@ The retry value is 898 rather than 900 because about 2 s of the 15-minute window
 **How counted:** cached endpoints and policies from `backend/src/controllers/jobs.js` and `backend/src/middleware/rateLimiters.js`; tests from the `npm test` summary; dependencies from `backend/package.json`.
 
 Not measured: the effect of the cache on MongoDB's own CPU, memory use in Redis, behaviour with several API instances, the cost of rate limiting per request, and any other machine.
+
+## Phase 6
+
+Cloudflare Turnstile on registration and login. **The latency numbers come from one machine on one internet connection and will differ elsewhere.**
+
+### Added latency of the check
+
+Measured with `backend/benchmarks/turnstileLatency.js`: real HTTPS calls from Node 22.15.1 (the built-in `fetch`) to Cloudflare's `siteverify` endpoint, using Cloudflare's published always-pass **test** secret and the dummy token that the test site keys produce. 20 calls one after another, then 3 calls each after 8 s of idle time. Date of the run: 2026-11-14. Network type: not known (a home or office connection on Windows 11; I did not check which).
+
+| | ms |
+| --- | --- |
+| Median of the 20 sequential calls | 16.4 |
+| p95 of the 20 | 22.6 |
+| Maximum of the 20 | 187.6 (the first call, which opens the connection) |
+| Minimum of the 20 | 13.0 |
+| Median of the 19 calls after the first | 16.3 |
+| 3 calls after 8 s idle | 62.6, 113.0, 83.8 |
+| Failed or unavailable | 0 of 23 |
+
+A first run of the same script, made a minute earlier (before the idle calls were added, so 20 calls only), gave median 16.2 ms, p95 20.2 ms, minimum 13.6 ms and a **first call of 1102.4 ms**. The first call differed between the two runs by a factor of about 6 (1102.4 against 187.6 ms). I did not find out why; the likely reason is that the address lookup and the TLS handshake were not cached in the first run, but I did not test that.
+
+What this means, and does not:
+- While the connection is open (calls in a quick sequence), the check added about 16 ms in this setup.
+- After idle time the connection has to be opened again; the three calls after 8 s took 62.6 to 113.0 ms. A visitor whose login follows a quiet period would pay this. A cold start like the 1102.4 ms first call was well under the API's 3 s timeout, but I did not measure how often (or whether) a cold call comes close to 3 s on a slow network.
+- This is Cloudflare's endpoint answering with a **test** secret. A real secret and a real token might be handled differently. The numbers say nothing about the browser side (loading the widget and solving the challenge), which I did not measure.
+- Sequential calls from one machine; nothing about many requests at once.
+
+### What was observed when the API ran with the check
+
+All with the real API against a scratch local database, with Cloudflare's test keys (real calls to Cloudflare unless a stand-in is named). One run each, not repeated.
+
+| Situation | Result |
+| --- | --- |
+| Register and login with the dummy token, always-pass secret | 201 and 200 |
+| No token, register and login | 400 `captcha_required`; a stand-in server that counts calls received 0 |
+| Token of 3,000 characters | 400 validation error; 0 calls |
+| Malformed bodies (no password, bad email, `role: admin`) with a token | 400 validation errors; 0 calls |
+| One well-formed request through the stand-in | exactly 1 call, with the fields `secret`, `response`, `remoteip` |
+| Always-fail secret, register and login | 400 `captcha_failed` in 37 to 216 ms; no user or profile created |
+| Already-spent secret | 400 `captcha_failed` from the API; the service itself reports `expired_or_used` |
+| 7 failing-captcha logins for one email | attempts 1 to 5: 400; attempts 6 and 7: 429 (`retryAfter` 900); another email from the same address: 400 |
+| Verify URL pointing at a closed port | 503 `captcha_unavailable` in 55 ms (register) and 5 ms (login); one warning logged |
+| Stand-in that accepts the connection and never answers | 503 in 3.05 s (register) and 3.01 s (login) with the 3,000 ms timeout |
+| Stand-in answering HTTP 500, and one answering HTML | both 503 `captcha_unavailable` |
+| `NODE_ENV=production` with a missing secret, each of the three test secrets, and a verify URL override | the server exits with code 1 and a message each time |
+| The token in the database, the response and the server log after a registration | not found in any of them (the user document has no token field) |
+
+What was not observed: the `action` and `hostname` checks against Cloudflare with a real secret (the test secrets return `example.com` and no action); Cloudflare's reply to a real widget's token; behaviour behind a real reverse proxy (`remoteip` is the address the rate limiter uses, and I did not test it with `TRUST_PROXY` set).
+
+### Counts
+
+| | |
+| --- | --- |
+| Routes protected by the check | 2 (`POST /api/auth/register`, `POST /api/auth/login`) |
+| Verifier results mapped to responses | 6 reasons (`missing`, `invalid`, `expired_or_used`, `action_mismatch`, `hostname_mismatch`, `unavailable`) onto 3 response codes (`captcha_required`, `captcha_failed`, `captcha_unavailable`) |
+| Failure situations handled, each with a unit test | 14: no token, token too long, Cloudflare says missing, invalid, bad request, or already used, a rejected secret or internal error, an unknown error code, wrong action, wrong hostname, network error, timeout (also when the fetch ignores the abort signal, and when the body never arrives), non-200 answer, body that is not JSON, JSON of the wrong shape |
+| Automated tests added | 40 (246 in all, 206 before this phase): 8 for the settings, 22 for the service, 10 for the middleware and schemas |
+| Automated tests for the frontend widget | 0 (the widget was checked by hand in the browser) |
+| New dependencies | 0 |
+| Decision records added | 5 (027 to 031) |
+
+**How counted:** routes from `backend/src/routes/authRouter.js`; reasons and codes from `services/turnstile.js` and `middleware/requireTurnstile.js`; the failure situations by listing the test names in `services/turnstile.test.js` and grouping the ones that test the same situation; the tests from the `npm test` summary and the three test files.
+
+Not measured: how often the check blocks a real person, the effect of an idle connection on a slow network against the 3 s timeout, and the browser-side cost of loading the widget.

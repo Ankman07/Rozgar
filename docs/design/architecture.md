@@ -29,7 +29,7 @@ Assumptions used for sizing. These are **assumptions, not measurements**: 100,00
 
 ## 3. High-level architecture
 
-Solid boxes exist today. The dashed box is planned. The line to Redis is dotted because Redis is optional: the API works without it.
+Every box exists today. The line to Redis is dotted because Redis is optional: the API works without it. Cloudflare is not optional for registration and login: if it cannot be reached, those two requests are refused.
 
 ```mermaid
 flowchart LR
@@ -37,11 +37,8 @@ flowchart LR
   A --> M["Mongoose"]
   M --> D[("MongoDB")]
   A -.->|"optional: job-list cache,<br/>rate limit counters"| R[("Redis")]
-  B -.-> T["Cloudflare Turnstile<br/>(planned, Phase 6)"]
-  A -.->|"verify token"| T
-
-  classDef planned stroke-dasharray: 5 5,fill:#f6f6f6,color:#555;
-  class T planned;
+  B -->|"loads the widget,<br/>receives a token"| T["Cloudflare Turnstile"]
+  A -->|"siteverify:<br/>is this token genuine?"| T
 ```
 
 ### Cache flow
@@ -94,6 +91,41 @@ sequenceDiagram
 - **Why the Vite proxy in development:** `frontend/vite.config.js` forwards `/api` to `http://localhost:5000`, so the browser sees one origin and there are no CORS problems while developing.
 - **CORS:** `backend/src/app.js` allows only the origins listed in `CORS_ORIGIN` (default `http://localhost:5173`). In production the frontend and API will be on different hosts, so this variable must name the real frontend origin (Phase 8). The API also sends `helmet` security headers and rejects JSON bodies over 10 KB with 413.
 
+### Turnstile flow
+
+How a login or registration is protected. The same flow runs for both, with `action` `login` or `register`.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant B as Browser
+  participant C as Cloudflare
+  participant A as Express API
+  participant D as MongoDB
+
+  B->>C: load the Turnstile script (render=explicit)
+  B->>C: the widget runs the challenge (action = login)
+  C-->>B: token (single use, about 5 minutes)
+  Note over B: the submit button was disabled until now
+  B->>A: POST /api/auth/login { email, password, turnstileToken }
+  A->>A: general rate limit, JSON parse
+  A->>A: validate the body (zod), keep the token
+  A->>A: login limiters (they count this request)
+  A->>C: POST siteverify { secret, response, remoteip } (timeout 3 s)
+  C-->>A: { success, action, hostname, error-codes }
+  A->>A: require the same action, an allowed hostname (real secret only), remove the token from the body
+  A->>D: handler: find the user, compare the password
+  A-->>B: 200 { token, user } or 401
+  Note over B: after any failed submit: reset the widget for a new token
+  Note over A,C: Cloudflare unreachable, slow or odd: 503 captcha_unavailable (fail closed)
+  Note over A: no token: 400 captcha_required, no call to Cloudflare. Invalid, spent, wrong action or hostname: 400 captcha_failed
+```
+
+- **The token is only a claim.** Anyone can call the API without the page, so the API sends every token to Cloudflare and refuses the request unless Cloudflare confirms it ([027](decisions/027-turnstile-verified-on-the-server.md)).
+- **Cheap before expensive:** a malformed body never costs a Cloudflare call, and a failed captcha never costs a password hash ([029](decisions/029-check-order-cheap-before-expensive.md)).
+- **Fail closed**, unlike the cache: a security gate that opens when it cannot check protects nothing ([028](decisions/028-captcha-fails-closed.md)).
+- **No off switch.** Development and tests use Cloudflare's published test keys ([030](decisions/030-test-keys-instead-of-an-off-switch.md)). The widget is reset after every submit because a token works once ([031](decisions/031-single-use-token-and-widget-reset.md)).
+
 ### Auth flow
 
 ```mermaid
@@ -104,14 +136,15 @@ sequenceDiagram
   participant D as MongoDB
 
   Note over B,D: Register
-  B->>A: POST /api/auth/register (email, password, role, profile)
-  A->>A: validate with zod, hash password with bcrypt
+  B->>A: POST /api/auth/register (email, password, role, profile, turnstileToken)
+  A->>A: validate with zod, rate limit, check the Turnstile token (see the Turnstile flow), hash password with bcrypt
   A->>D: create profile (Laborer or Contractor)
   A->>D: create user (email unique)
   A-->>B: 201 { token, user }
 
   Note over B,D: Login
-  B->>A: POST /api/auth/login (email, password)
+  B->>A: POST /api/auth/login (email, password, turnstileToken)
+  A->>A: validate, rate limit, check the Turnstile token
   A->>D: find user by email
   A->>A: compare password (dummy hash if no user)
   A-->>B: 200 { token, user } or 401 "Invalid email or password"
@@ -222,15 +255,23 @@ Modelling choices (see the decision records for the reasoning and trade-offs):
 | Caching | Redis cache-aside for the public job list: 60 s TTL with jitter, canonical keys, version-number invalidation from model hooks, single-flight, fail open. The auth user lookup is deliberately not cached ([026](decisions/026-not-caching-auth-user-lookup.md)) | done (5) |
 | Rate limiting | `express-rate-limit` with a Redis store (shared counters), four policies (all routes, login per IP, failed logins per IP and email, registration), 429 with `Retry-After`; starting values, not measured ([025](decisions/025-rate-limit-policy-and-redis-store.md)) | done (5) |
 | Observability | `X-Cache: HIT / MISS / BYPASS` on the cached endpoint, throttled warnings, one start-up line saying whether caching is on | done (5) |
-| Bot protection | Turnstile token verified on the server | 6 |
+| Bot protection | Cloudflare Turnstile on register and login: the token is verified with Cloudflare by the API (3 s timeout, fail closed), bound to the form by `action`, the hostname is checked with a real secret, and the token is removed from the body. Order: general limit, parse, validate, limiters, Turnstile, handler. No off switch; Cloudflare's test keys in development. Rate limits, bcrypt cost and validation answer different questions, see the table in the README ([027](decisions/027-turnstile-verified-on-the-server.md) to [031](decisions/031-single-use-token-and-widget-reset.md)) | done (6) |
 | Testing | Automated API and unit tests, run in CI | 7 |
-| Configuration | Environment variables (`MONGODB_URI`, `PORT`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `CORS_ORIGIN`, `REDIS_URL`, `CACHE_TTL_SECONDS`, `TRUST_PROXY`, the `RATE_LIMIT_*` set, `MONGOOSE_AUTO_INDEX`, `VITE_API_URL`) | done |
+| Configuration | Environment variables (`MONGODB_URI`, `PORT`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `CORS_ORIGIN`, `REDIS_URL`, `CACHE_TTL_SECONDS`, `TRUST_PROXY`, the `RATE_LIMIT_*` set, `TURNSTILE_SECRET_KEY`, `TURNSTILE_ALLOWED_HOSTNAMES`, `TURNSTILE_TIMEOUT_MS`, `TURNSTILE_VERIFY_URL` (development only), `MONGOOSE_AUTO_INDEX`, `VITE_API_URL`, `VITE_TURNSTILE_SITE_KEY`) | done |
 | Deployment | Hosted frontend, API and database | 8 |
 
-Testing today: unit tests (no database) cover the destructive-script guard, the benchmark safety rules, the validation rules (bodies and query strings), the job normalization and pay rules, `pickWritable`, the job query builder, pagination, token verification and password hashing. The endpoints, the authorization rules and the search were checked by hand with curl and in the browser, and have no automated tests.
+Testing today: unit tests (no database) cover the destructive-script guard, the benchmark safety rules, the validation rules (bodies and query strings), the job normalization and pay rules, `pickWritable`, the job query builder, pagination, token verification, password hashing, the cache and rate limit code, the Turnstile settings, verification service (with a fake `fetch`) and middleware. The endpoints, the authorization rules and the search were checked by hand with curl and in the browser, and have no automated tests.
 
 ## 7. Known gaps and risks
 
+- **A CAPTCHA does not stop human-operated farms,** or a determined, targeted attacker. It raises the cost of automation and nothing more.
+- **A Cloudflare outage blocks registration and login** (the check fails closed, 503). Existing sessions keep working. Failing open for login only is a recorded alternative ([028](decisions/028-captcha-fails-closed.md)).
+- **The check depends on a third party:** its availability, its latency (about 16 ms with an open connection, more after idle time or on a first call, measured on one machine) and its rules.
+- **The `hostname` and `action` checks are not exercised against Cloudflare with test keys,** because the test secrets return a dummy hostname and no action. They are covered by unit tests with a fake `fetch`, and have not run against a real secret.
+- **Privacy and disclosure:** the widget runs a check in the visitor's browser and Cloudflare is involved. The signup page says so in one line. I did not read Cloudflare's Turnstile Privacy Addendum, so no claim is made about what is collected.
+- **Some users cannot load the widget:** privacy settings, extensions or a blocked network stop it, and the forms then stay disabled with a "Try again" control. Those users cannot register or log in.
+- **A spent token can validate twice within seconds:** Cloudflare's reuse detection is eventually consistent, and the API does not track used tokens.
+- **Still no email verification,** so fake addresses are as easy as before, and registering still reveals whether an email is taken.
 - **Fail open means no cache and no limits when Redis fails:** the API keeps serving from MongoDB, so a Redis outage is invisible to users but also removes the brute-force protection until Redis is back. The alternative (fail closed) would make Redis a dependency of every request.
 - **Every job write empties the whole list cache,** even when only one city is affected (the version number covers all keys). That suits a read-heavy workload; with frequent writes the hit ratio drops (see the writes scenario in [docs/metrics.md](../metrics.md)).
 - **Single-flight is per process:** several API instances each run their own load for a popular key that has just expired, so a stampede is reduced but not removed.
@@ -239,7 +280,7 @@ Testing today: unit tests (no database) cover the destructive-script guard, the 
 - **`allkeys-lru` can evict rate limit counters** when Redis is full, which slightly weakens the limits. Accepted at this scale.
 - **Tokens cannot be revoked before they expire (1 hour):** logout only discards the token on the client. There are no refresh tokens. A deleted user is rejected at once, because the user is loaded on every request.
 - **The token lives in `localStorage`:** any script injected into the page (XSS) could read it. See [010](decisions/010-bearer-token-in-localstorage.md) for the cookie alternative.
-- **No email verification and no password reset:** anyone can register with any email address, and a forgotten password cannot be recovered.
+- **No password reset:** a forgotten password cannot be recovered. (Email verification: see the Turnstile items above.)
 - **Admin accounts are made by hand** in a local database shell, and there are no admin features. The admin paths (list and delete profiles, read applications) were not exercised in testing.
 - **PAN is stored in full** (excluded from queries by default and shown only to its owner). I have not verified the current rules on handling Aadhaar and PAN numbers. Only 4 Aadhaar digits are kept.
 - **The signup request still carries the full Aadhaar number** over the network once, before the server drops it.
