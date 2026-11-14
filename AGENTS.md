@@ -23,6 +23,7 @@
 ## Secrets
 - Never commit `.env` files, keys, passwords, tokens or connection strings. Only `.env.example` files with empty or fake values are allowed.
 - Never print a secret in output, logs or commit messages. If you must refer to one, show only the first 4 characters.
+- Never log or print a Turnstile token or a real Turnstile key. Use only Cloudflare's published test keys in code, tests and `.env.example`.
 - If you find a secret in the code or in git history, stop and tell the user. Do not try to rewrite history yourself.
 
 ## Git
