@@ -12,6 +12,7 @@ A MERN app where laborers look for work and contractors post jobs.
 - Input validation on every write, and only the last 4 digits of an Aadhaar number are stored
 - Contractor job postings with create, read, update (open/close) and delete, with skills as a list and pay as numbers
 - A public job search (no login): keyword, location, skills, pay range, sort and pages, with the search kept in the URL
+- A Redis cache for the public job list (optional: the API works without Redis) and rate limits on the whole API, with stricter limits on login and registration
 - Laborers apply once per job; contractors see applicants per job and accept or reject them
 - A dashboard with laborer and contractor views (the sections other than jobs and applications use mock data)
 - A notifications page (mock data)
@@ -29,6 +30,7 @@ A MERN app where laborers look for work and contractors post jobs.
 | Database | MongoDB 7, Mongoose 8 | Storage, schemas and validation |
 | Auth | jsonwebtoken, bcryptjs | Signed login tokens, password hashing |
 | Validation and headers | zod, helmet | Request body validation, security headers |
+| Cache and rate limits | Redis 7 (`redis`), express-rate-limit, rate-limit-redis | Job-list cache, shared request counters |
 
 ## Architecture
 
@@ -37,6 +39,7 @@ flowchart LR
   A[React app<br/>Vite dev server] -->|/api proxy| B[Express]
   B --> C[Mongoose]
   C --> D[(MongoDB)]
+  B -.->|optional| R[(Redis<br/>cache and rate limits)]
 ```
 
 - **React (Vite):** renders the pages and calls the API with `fetch` (`frontend/src/services/api.js`).
@@ -44,6 +47,7 @@ flowchart LR
 - **Express:** routes requests, checks the login token and the caller's role, validates the body, and turns errors into JSON error responses.
 - **Mongoose:** defines the User, Laborer, Contractor, Job and Application schemas and validates data before it is saved.
 - **MongoDB:** stores the documents.
+- **Redis (optional):** keeps recent job-list answers for 60 seconds and shares the rate limit counters between API instances. If Redis is missing or stops, the API keeps working from MongoDB, only slower.
 
 ## Run it locally
 
@@ -58,6 +62,12 @@ Edit `backend/.env` and replace the `JWT_SECRET` placeholder with a random value
 
 ```bash
 node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+```
+
+Optional: for the job-list cache and shared rate limits, run a local Redis (reachable from this machine only, with a memory cap) and set `REDIS_URL=redis://localhost:6379` in `backend/.env`. Without it everything still works, just uncached:
+
+```bash
+docker run -d --name rozgar-redis -p 127.0.0.1:6379:6379 redis:7 redis-server --maxmemory 128mb --maxmemory-policy allkeys-lru
 ```
 
 Start the API:
@@ -91,7 +101,22 @@ npm run dev
 | `POST /api/auth/login` | `{ email, password }` | 200 + `{ token, user }` | 400 validation, 401 invalid email or password |
 | `GET /api/auth/me` | | 200 + `{ user, profile }` | 401 |
 
-Send the token on later requests as `Authorization: Bearer $TOKEN`. A token lasts 1 hour and cannot be revoked before then; logging out only discards it on the client. Status codes: **401** means the caller is not logged in (no, bad or expired token), **403** means they are logged in but not allowed.
+Send the token on later requests as `Authorization: Bearer $TOKEN`. A token lasts 1 hour and cannot be revoked before then; logging out only discards it on the client. Status codes: **401** means the caller is not logged in (no, bad or expired token), **403** means they are logged in but not allowed, **429** means too many requests (see below).
+
+### Rate limits and the cache
+
+Every `/api` route is rate limited per client address, and login and registration have stricter limits. These are **starting values, chosen by design and not measured**, and each can be changed with an environment variable (see `backend/.env.example`). There is no switch to turn them off.
+
+| Scope | Limit | Counted per |
+| --- | --- | --- |
+| All `/api` routes | 300 requests per minute | client IP |
+| `POST /api/auth/login`, every attempt | 20 per 15 minutes | client IP |
+| `POST /api/auth/login`, failed attempts only | 5 per 15 minutes | client IP and email |
+| `POST /api/auth/register` | 5 per hour | client IP |
+
+When a limit is hit the API answers **429** with `{ "error": "...", "retryAfter": <seconds> }`, a `Retry-After` header and the standard `RateLimit` and `RateLimit-Policy` headers. The counters live in Redis when `REDIS_URL` is set (shared by every API instance and kept across restarts); without Redis each process keeps its own, and if Redis is configured but down the limits are skipped. Behind a reverse proxy, set `TRUST_PROXY` to the number of proxies, or everyone shares one limit.
+
+`GET /api/jobs` (the public list only) is cached for about 60 seconds when Redis is available, and answers with an `X-Cache` header: `HIT` (from Redis), `MISS` (from MongoDB, now stored) or `BYPASS` (Redis off or unreachable). Any change to a job, or to a contractor's name or location, makes the next list request a `MISS`. The owner's list, single jobs and the auth routes are never cached. Measurements are in [docs/metrics.md](docs/metrics.md).
 
 ```bash
 curl -X POST localhost:5000/api/auth/register -H "Content-Type: application/json" \
@@ -189,7 +214,7 @@ docs/                    Screenshots and demo media
 | [x] | 2. Relations and the application flow |
 | [x] | 3. Authentication, roles and validation |
 | [x] | 4. Search, filter and pagination |
-| [ ] | 5. Redis caching and rate limiting |
+| [x] | 5. Redis caching and rate limiting |
 | [ ] | 6. Cloudflare Turnstile on signup and login |
 | [ ] | 7. Automated tests and CI |
 | [ ] | 8. Deploy and publish |
@@ -197,10 +222,11 @@ docs/                    Screenshots and demo media
 ## What I learned / known limitations
 
 - This is a learning project for CRUD and REST with the MERN stack.
-- There is no rate limiting yet, so passwords can be guessed by brute force (Phase 5).
+- Rate limits are per client IP, so many real users behind one address (a mobile carrier, an office) share one limit, and a client with many addresses is limited per address. The numbers are starting values, not measured.
+- If Redis fails, caching and rate limits both switch off (the API fails open and keeps serving). Every job write empties the whole cached list, single-flight protection against a cache stampede works inside one API process only, and `allkeys-lru` can evict rate limit counters when Redis is full. `TRUST_PROXY` must be set correctly when deployed.
 - Tokens cannot be revoked before they expire (1 hour), and the frontend keeps the token in `localStorage`, which any injected script could read.
 - There is no email verification and no password reset.
-- Search matches whole words (after stemming), not prefixes or typos. Pages use skip, which gets slower on deep pages, and the total is counted on every request. The job list is read-heavy and not cached yet (Phase 5).
+- Search matches whole words (after stemming), not prefixes or typos. Pages use skip, which gets slower on deep pages, and the total is counted on every request. A cached job list can be up to about a minute out of date if Redis misses a change.
 - PAN is stored in full (it is excluded from queries by default and shown only to its owner), and I have not verified the current rules on handling Aadhaar and PAN numbers. Keeping only the last 4 Aadhaar digits is the safe default.
 - Admin accounts are made by hand in a local database shell, and there are no admin features yet.
 

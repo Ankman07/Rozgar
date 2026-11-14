@@ -42,5 +42,11 @@ What gets easier, what gets harder, what we must remember later.
 | [018 Offset pagination with an _id tiebreaker](018-offset-pagination-with-id-tiebreaker.md) | accepted |
 | [019 Paginated response envelope](019-paginated-response-envelope.md) | accepted |
 | [020 A separate benchmark database and guarded scripts](020-benchmark-database-and-scripts.md) | accepted |
+| [021 Cache-aside for the public job list](021-cache-aside-for-public-job-list.md) | accepted |
+| [022 Invalidate the job list by bumping a version number](022-version-number-invalidation.md) | accepted |
+| [023 The cache fails open, with short timeouts](023-cache-fails-open-with-short-timeouts.md) | accepted |
+| [024 Single-flight loads and TTL jitter](024-single-flight-and-ttl-jitter.md) | accepted |
+| [025 Rate limit policy and a Redis store](025-rate-limit-policy-and-redis-store.md) | accepted |
+| [026 Do not cache the auth user lookup](026-not-caching-auth-user-lookup.md) | accepted |
 
-Records 001 and 002 were written after the fact from existing code. Records 003 to 007 were written with the Phase 2 code, 008 to 014 with the Phase 3 code, and 015 to 020 with the Phase 4 code.
+Records 001 and 002 were written after the fact from existing code. Records 003 to 007 were written with the Phase 2 code, 008 to 014 with the Phase 3 code, 015 to 020 with the Phase 4 code, and 021 to 026 with the Phase 5 code.

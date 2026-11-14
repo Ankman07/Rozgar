@@ -11,6 +11,8 @@ npm test
 
 Quick local MongoDB with Docker: `docker run -d -p 27017:27017 --name rozgar-mongo mongo:7`
 
+The API refuses to start unless `JWT_SECRET` is at least 32 characters. Generate one with `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` and put it in your local `.env` (which git ignores). `CORS_ORIGIN` lists the browser origins allowed to call the API (default `http://localhost:5173`).
+
 ### Redis (optional)
 
 Redis powers the job-list cache and shares the rate limit counters between API instances. The API works without it: with `REDIS_URL` unset there is no cache, and rate limits use a counter inside each process. Run a local Redis, reachable from this machine only, with a memory cap so a cache cannot grow without bound:
@@ -21,8 +23,6 @@ docker run -d --name rozgar-redis -p 127.0.0.1:6379:6379 redis:7 redis-server --
 
 Then set `REDIS_URL=redis://localhost:6379` in `.env`. With `allkeys-lru`, Redis evicts the least recently used keys when it is full, and that can include rate limit counters, which slightly weakens the limits. That is an accepted trade-off at this scale. Every key the project writes starts with `rozgar:`. The Redis rules for people and agents are in `AGENTS.md`.
 
-The API refuses to start unless `JWT_SECRET` is at least 32 characters. Generate one with `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` and put it in your local `.env` (which git ignores). `CORS_ORIGIN` lists the browser origins allowed to call the API (default `http://localhost:5173`).
-
 ## Where to look
 
 | File | What it teaches |
@@ -32,6 +32,9 @@ The API refuses to start unless `JWT_SECRET` is at least 32 characters. Generate
 | `src/routes/crudRouter.js` | How HTTP verb + URL map to a handler, with per-route guards |
 | `src/routes/resources.js` | Who may call each CRUD route, and which fields they may set |
 | `src/middleware/auth.js` | Authentication (`requireAuth`, `optionalAuth`) and authorization (`requireRole`, `requireOwner`) |
+| `src/cache/` | The Redis connection that cannot take the API down, the cache-aside service, the canonical cache key, and the model hooks that invalidate it |
+| `src/middleware/rateLimiters.js` | The four rate limit policies, the Redis-backed store, and how the client address is chosen |
+| `benchmarks/` | The load test for the job list (`jobsList.js`) and its helpers |
 | `src/utils/jobQuery.js`, `src/utils/paginate.js` | How search parameters become a MongoDB filter and sort, and how pages are cut (pure functions, no database) |
 | `src/models/Job.js` | The job schema and its indexes, each with a comment saying which query it serves |
 | `src/scripts/` | The benchmark scripts used to measure the indexes (see its README) |
@@ -189,13 +192,36 @@ curl localhost:5000/api/health
 
 Deleting a job also deletes its applications. Deleting a contractor deletes their jobs, those applications and their login. Deleting a laborer deletes their login (not yet their applications). These cascades are not transactional (see `docs/design/decisions/`).
 
+### Caching and rate limits
+
+**The job-list cache.** `GET /api/jobs` (the public list, the same answer for everyone) is cached in Redis when `REDIS_URL` is set. It is cache-aside: look in Redis, and on a miss query MongoDB, store the result for `CACHE_TTL_SECONDS` (default 60, with a random plus or minus 10% so entries do not all expire at once) and return it. The key is `rozgar:jobs:list:v<version>:<sha1 of the canonical search>`: built from the validated, normalized parameters (defaults filled in, unknown parameters dropped, text normalized), so `?page=1&limit=20` and `?limit=20` share one entry and junk parameters cannot fill the cache. A job write, or a change to a contractor's name or location, increases the number in `rozgar:jobs:version` (from the model hooks), which makes every older key unreachable at once; they then expire by TTL. Concurrent misses for one key share one MongoDB query inside the process. A response over 256 KB is not stored.
+
+The response has an `X-Cache` header: `HIT`, `MISS` or `BYPASS` (Redis off or unreachable). It is only on this endpoint. The owner's list (`/api/contractors/:id/jobs`), `GET /api/jobs/:id` and the auth routes are not cached. The user lookup in the auth middleware is deliberately not cached: it exists so a deleted user or a changed role takes effect at once. `Cache-Control` (browser and CDN caching) is a separate layer and is not used.
+
+Redis is never required. Each cache call has a 100 ms timeout and the client's offline queue is off, so when Redis is down the API serves from MongoDB with no extra delay and logs at most one warning per 30 seconds.
+
+**Rate limits.** Starting values (design choices, not measurements), each set by an environment variable:
+
+| Scope | Limit | Counted per | Variables |
+| --- | --- | --- | --- |
+| All `/api` routes | 300 per minute | client IP | `RATE_LIMIT_API_MAX`, `RATE_LIMIT_API_WINDOW_SECONDS` |
+| `POST /api/auth/login`, every attempt | 20 per 15 minutes | client IP | `RATE_LIMIT_LOGIN_IP_MAX`, `RATE_LIMIT_LOGIN_IP_WINDOW_SECONDS` |
+| `POST /api/auth/login`, failed attempts only | 5 per 15 minutes | client IP and email | `RATE_LIMIT_LOGIN_FAILED_MAX`, `RATE_LIMIT_LOGIN_FAILED_WINDOW_SECONDS` |
+| `POST /api/auth/register` | 5 per hour | client IP | `RATE_LIMIT_REGISTER_MAX`, `RATE_LIMIT_REGISTER_WINDOW_SECONDS` |
+
+A request over the limit gets **429** with `{ "error": "...", "retryAfter": <seconds> }`, a `Retry-After` header, and the `RateLimit` and `RateLimit-Policy` headers. The limiter is a fixed window: the count starts at the first request and resets when the window ends, so a client can send a full quota at the end of one window and another at the start of the next. There is no lockout by email alone, because that would let anyone lock any user out; the failed-login limit is per IP and email. Failed logins only count: a successful login does not use up the allowance. A bad value in these variables stops the API at start-up with a message that names the variable.
+
+`TRUST_PROXY` is the number of reverse proxies in front of the API (empty by default, meaning none). It decides what the limiter takes as the client's address: too low and everyone behind a proxy shares one limit; too high and a client can fake `X-Forwarded-For` to dodge it. Phase 8 must set it correctly for the host. IPv6 addresses are grouped by their /56 subnet, so rotating addresses inside one range does not help. Counters are stored in Redis under `rozgar:rl:*` (the email in the failed-login key is hashed). Without Redis each process counts for itself and a restart resets it; with Redis configured but down, the limits are skipped.
+
+The benchmark (`node benchmarks/jobsList.js`, see its header) starts its own API with the limits raised through these variables and measures the cache; results are in [docs/metrics.md](../docs/metrics.md).
+
 ## Old development data
 
 Documents created before Phase 3 do not fit the new rules: laborers have an `aadhaar` field instead of `aadhaarLast4`, and profiles have no login. Jobs created before Phase 4 have `skills` as text and `payScale` instead of `pay`, so they will not validate or match the filters. Delete old jobs through the app (`DELETE /api/jobs/:id` as the contractor who posted them, or as an admin), or start a fresh local development database.
 
 ## Not done yet (good next exercises)
 
-- Rate limiting, so passwords cannot be guessed by brute force (Phase 5)
+- A cache for other read-heavy lists, and a combined (per account) limit that does not allow lockout by a stranger
 - Deleting a laborer also deleting their applications
 - Pagination and search on the laborer, contractor and application lists (only the job lists are paginated)
 - Prefix and typo-tolerant search (the text index matches whole words after stemming)

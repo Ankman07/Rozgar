@@ -194,7 +194,52 @@ Commits: `17d7a3b`, `9c7b8bb`, `8c15148`, `434fd44`, `c60979b`, `5ce7066`, `6b94
 
 ## Phase 5: Redis caching and rate limiting
 
-Not started.
+Commits: `1156fad`, `49783bc`, `37839bb`, `5ea5294`, `04b4efb`, `1c40c70`, `0e91732`, plus the commit that added the documentation, decision records 021 to 026 and this entry.
+
+**What I built**
+- A Redis client and a cache service that fail open (`backend/src/cache/`), a key builder that works from the validated, canonical search, and model hooks that bump a version number on every write to a job or contractor.
+- A cache-aside wrapper on `GET /api/jobs` only, with single-flight, TTL jitter, a 256 KB cap, a 100 ms timeout on every cache call, and an `X-Cache: HIT | MISS | BYPASS` header.
+- Rate limiting with a Redis store: 300 requests a minute per IP on `/api`, 20 logins per 15 minutes per IP, 5 failed logins per 15 minutes per IP and email, 5 registrations an hour per IP. 429 answers carry `Retry-After`; the frontend shows a countdown on login and signup and a calm message in search.
+- A benchmark script with 40 query shapes (skewed), four scenarios, a per-shape table and a login burst. 206 tests now (80 more than at the end of Phase 4).
+
+**Why it was needed**
+The job list is the most-read endpoint and most visitors repeat a few searches. Login had no limit, so passwords could be tried as fast as bcrypt allowed.
+
+**How it works**
+A request reads the version number, builds `rozgar:jobs:list:v<version>:<hash>` from the canonical search, and asks Redis. A miss runs the query once (concurrent misses for the same key share that load), stores the answer with a TTL of about 60 s, and returns it. A write increments the version, so old keys are never read again and expire by TTL. If Redis is down, slow or not configured, the request goes straight to MongoDB.
+
+**The design questions, answered**
+
+(Measurements are from one machine, medians of 3 runs, 30 s, 50 connections; details and limits are in `docs/metrics.md`.)
+1. *Cache-aside against the alternatives.* The list has endless query shapes (any keyword, city, skill, pay range and page) and one job can sit in many of them. Write-through would have to find and rebuild all of them on every write; write-behind puts data we cannot lose into a cache. With cache-aside the database stays the truth, the cache holds copies that expire, and a failure costs speed only.
+2. *Why the key uses canonical parameters.* `?page=1&limit=20` and `?limit=20` are the same search and must share an entry, and unknown parameters must not change the key, or anyone could fill Redis with endless variants of one query. The key is built from the validated, defaults-filled, normalized parameters, and a unit test checks that the 40 benchmark shapes make 40 different keys.
+3. *What the cached response depends on.* The jobs, and the contractor's public fields that are filled in (company name and location). So the version is bumped on writes to either model, including the cascade deletes, and I checked by hand that a job create, update and delete, a contractor change and a contractor delete each made the next list request a `MISS`. The public list is the same for everyone (it only shows open jobs with public fields), which I checked in the code before caching it.
+4. *What a stampede is, and what single-flight fixes and does not.* When a popular key expires, many requests miss together and all run the same query. Single-flight makes concurrent misses in one process share one load (a unit test runs 20 concurrent calls and the loader runs once). It does not help across several API instances: each runs its own load. I did not run a stampede against the real database, so I have no measurement of how much it saves.
+5. *Why a version bump beats `KEYS`.* `KEYS` walks the whole keyspace and blocks Redis, which handles one command at a time; `SCAN` is not atomic and can miss keys created while it runs. `INCR` is one instant command and makes every old key unreachable. The cost shows in scenario C: one write per second made the hit ratio 92.8% and p95 88.9 ms against 42.6 ms with no writes, because each write empties the whole list cache. A write rate of one per second is where I measured a clear cost; I did not find the rate at which the cache stops paying off.
+6. *Fail open or fail closed.* The cache fails open: Redis down means answers from MongoDB. In scenario D I stopped Redis 10 s into a run: 0 errors, 0 server errors, and 42.0% of responses were `BYPASS`. For the rate limiters, failing open means the limits disappear while Redis is down, which weakens the brute-force protection. Failing closed would make Redis a dependency of every request. I chose open for both and wrote down the cost.
+7. *The offline queue.* A Redis client normally queues commands while disconnected and waits for the reconnect. With the queue on, every cached request would wait during an outage, which is worse than having no cache at all, because the request has a database answer available. I set `disableOfflineQueue` so commands fail at once. I reasoned about the queued behaviour and did not measure it, so I have no number for how long requests would hang.
+8. *How a fixed window can be bursty.* A client can send a full quota at the end of one window and another full quota at the start of the next, so up to twice the limit in a short time. I did not reproduce this; it follows from how a fixed window counts. The library also offers other algorithms, but fixed window is simple to explain and enough here.
+9. *What `trust proxy` changes.* Behind a proxy, `req.ip` is the proxy's address unless Express is told how many hops to trust, so every client would share one limit. Trusting too many hops is worse: a client can send its own `X-Forwarded-For` and pick its address. With `TRUST_PROXY` off, I checked by hand that a forged header did not change the key that was counted. I did not test it behind a real proxy; Phase 8 must set the number for the host.
+10. *Why per-account-only lockout is abusable.* If the key were only the email, anyone could lock a victim out by typing their email wrong five times. The failed-login limit is keyed by IP and email together, and a separate per-IP limit stops one machine trying many accounts. I checked by hand that the 6th wrong password for one email returned 429 while a different email from the same address was still answered, and the benchmark's login burst shows the same (attempts 1 to 5 were 401, 6 and 7 were 429 with `Retry-After: 898`). The cost is that many real users behind one IP share limits.
+11. *Why one hot URL, averages and same-machine load generation mislead.* One URL is almost always a hit and overstates a cache, so the benchmark uses 40 shapes drawn with a skew (the top one is 23.4% of requests; the mix is invented, not real traffic). Averages hide the slow tail, so I report p50, p95 and p99. And autocannon, the API, MongoDB and Redis share one CPU, so the warm p50 of 33 ms includes queueing for CPU: a single warm request alone took 4.6 to 6.7 ms.
+
+**What the cache did and did not buy** (3 runs, median)
+- No cache: 563 req/s, p50 88.5 ms, p99 224.4 ms. Cache warm: 1488 req/s, p50 33.0 ms, p99 51.3 ms (2.6 times the throughput).
+- It was not equally useful for every query. A single city or a single skill cost 11.5 to 14.0 ms cold and 4.6 to 5.6 ms warm, a saving of 6.6 to 8.5 ms. The two slowest pay-range searches saved 145.6 and 249.8 ms. For the cheap shapes the per-request gain is small.
+- With one write per second it was still better than no cache, but p95 doubled compared with the warm case.
+
+**Alternatives I considered**
+- Write-through, tag sets and key deletion for invalidation, a Redis lock instead of in-process single-flight, a sliding window or token bucket, caching the user lookup, and `Cache-Control` at the HTTP layer. Each is in decision records 021 to 026. `Cache-Control` (browser and CDN caching) is a separate layer that I did not use.
+
+**Mistakes and what they taught**
+- The benchmark's hit ratio first showed n/a. autocannon hands over response headers with their original capitalisation (`X-Cache`), and I looked for lowercase. The lookup is now case-insensitive.
+- Scenario D would have reported a hit ratio of 100%, because bypassed responses are left out of the ratio. A reader would take that as "the cache still worked while Redis was down". I added a "bypassed" column and say in the metrics that the ratio means nothing in D.
+- The final benchmark's login burst failed at the end of the full run, so `results.json` was never written. The cause I believe (not proven directly): rate limit counters live in Redis and outlast the API process, and the shape step had already used up the burst server's default limit. The script now waits out the window. The tables in `docs/metrics.md` come from the console output of that run, and the medians were computed by hand.
+- Eleven unit tests with a hanging fake client were cancelled by the test runner, because I had called `unref()` on the timeout timer and the process believed nothing was pending. A timer you rely on must keep the process alive. In the invalidation tests, Mongoose's hook runner (`Kareem`) uses callbacks, so `assert.doesNotReject` on its return value failed until I wrapped it in a promise.
+- The pre-commit hook blocked `.env.example` and two test files because they contained password-shaped URLs. The hook was not bypassed; I reworded the comment and built the fake URLs from parts.
+- My first check that the limiter counters survived a restart looked at the wrong key. I redid it with the registration counter (6 used before the restart and after, with the time left still counting down).
+**Interview question:** Your cache is stale for up to a minute after a write. How would you invalidate it without scanning keys, and what does that cost?
+**Answer:** Put a version number in every key and increment it on writes. Old keys become unreachable at once and expire on their own, and it takes one cheap command with no scanning. The cost is that one write empties the whole cache (even entries that were not affected) and dead keys use memory until their TTL ends, which suits a read-heavy workload and not one with frequent writes.
 
 ## Phase 6: Cloudflare Turnstile on signup and login
 

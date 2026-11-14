@@ -29,20 +29,64 @@ Assumptions used for sizing. These are **assumptions, not measurements**: 100,00
 
 ## 3. High-level architecture
 
-Solid boxes exist today. Dashed boxes are planned.
+Solid boxes exist today. The dashed box is planned. The line to Redis is dotted because Redis is optional: the API works without it.
 
 ```mermaid
 flowchart LR
   B["Browser<br/>React SPA"] -->|"dev: Vite proxy<br/>prod: CORS"| A["Express API"]
   A --> M["Mongoose"]
   M --> D[("MongoDB")]
-  A -.-> R["Redis<br/>cache and rate limit<br/>(planned, Phase 5)"]
+  A -.->|"optional: job-list cache,<br/>rate limit counters"| R[("Redis")]
   B -.-> T["Cloudflare Turnstile<br/>(planned, Phase 6)"]
   A -.->|"verify token"| T
 
   classDef planned stroke-dasharray: 5 5,fill:#f6f6f6,color:#555;
-  class R,T planned;
+  class T planned;
 ```
+
+### Cache flow
+
+The public job list (`GET /api/jobs`) is cached with cache-aside: the database stays the source of truth and the cache only holds a copy for a short time.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant B as Browser
+  participant A as Express API
+  participant R as Redis
+  participant D as MongoDB
+
+  Note over B,D: Hit
+  B->>A: GET /api/jobs?q=welder
+  A->>R: GET rozgar:jobs:version
+  A->>R: GET rozgar:jobs:list:v7:<hash of the canonical search>
+  R-->>A: the stored answer
+  A-->>B: 200, X-Cache: HIT
+
+  Note over B,D: Miss (first request, or the entry expired, or a job changed)
+  B->>A: GET /api/jobs?q=plumber
+  A->>R: GET version, then the key
+  R-->>A: nothing
+  A->>D: find the page, count the total (one load, shared by concurrent requests)
+  A->>R: SET the key with a TTL of about 60 s
+  A-->>B: 200, X-Cache: MISS
+
+  Note over B,D: A job is changed
+  B->>A: PATCH /api/jobs/:id
+  A->>D: update the job
+  A->>R: INCR rozgar:jobs:version (from the model hook)
+  Note right of R: every old key is now unreachable and expires by TTL
+
+  Note over B,D: Redis is down
+  B->>A: GET /api/jobs?q=welder
+  A->>R: call fails at once, or after the 100 ms timeout
+  A->>D: find the page, count the total
+  A-->>B: 200, X-Cache: BYPASS (one throttled warning in the log)
+```
+
+- **Cache-aside, not write-through:** a list response depends on a search that can take millions of shapes (any keyword, city, skill and page), and one job write can change many of them. Updating every affected entry on write would need to know all those shapes; reading through and expiring is far simpler. A cache failure loses speed, not data. See [021](decisions/021-cache-aside-for-public-job-list.md).
+- **The key comes from the canonical search, not the URL,** so equal searches share an entry and junk parameters cannot fill the cache. Invalidation changes a version number inside the key instead of deleting keys. See [022](decisions/022-version-number-invalidation.md).
+- **Redis is an optimization, never a dependency:** short timeouts, no offline queue, and fail open. See [023](decisions/023-cache-fails-open-with-short-timeouts.md). Concurrent misses share one load, and TTLs have jitter ([024](decisions/024-single-flight-and-ttl-jitter.md)).
 
 - **SPA + REST API + document database:** three independent tiers. The frontend can be deployed as static files, the API can be scaled or replaced without touching the UI, and JSON documents fit data like jobs and applications that are read as whole objects.
 - **Stateless API:** the API keeps no session data in server memory. Authentication uses signed tokens (JWT, HS256, 1 hour), so any API instance can serve any request. Cost: a token cannot be revoked before it expires, so logout only discards it on the client. See [010](decisions/010-bearer-token-in-localstorage.md).
@@ -175,18 +219,24 @@ Modelling choices (see the decision records for the reasoning and trade-offs):
 | Pagination | `page` and `limit` with skip, `_id` as the last sort key, `{ data, page, limit, total, totalPages }` | done (4) |
 | Indexes | Declared in the model, built by Mongoose at startup (`MONGOOSE_AUTO_INDEX=false` turns that off), each justified by `explain()` | done (4) |
 | Request hardening | `helmet`, 10 KB body limit, CORS limited to `CORS_ORIGIN` | done (3) |
-| Caching | Redis cache-aside with a short TTL, invalidated on writes | 5 |
-| Rate limiting | Redis-backed limits per client | 5 |
+| Caching | Redis cache-aside for the public job list: 60 s TTL with jitter, canonical keys, version-number invalidation from model hooks, single-flight, fail open. The auth user lookup is deliberately not cached ([026](decisions/026-not-caching-auth-user-lookup.md)) | done (5) |
+| Rate limiting | `express-rate-limit` with a Redis store (shared counters), four policies (all routes, login per IP, failed logins per IP and email, registration), 429 with `Retry-After`; starting values, not measured ([025](decisions/025-rate-limit-policy-and-redis-store.md)) | done (5) |
+| Observability | `X-Cache: HIT / MISS / BYPASS` on the cached endpoint, throttled warnings, one start-up line saying whether caching is on | done (5) |
 | Bot protection | Turnstile token verified on the server | 6 |
 | Testing | Automated API and unit tests, run in CI | 7 |
-| Configuration | Environment variables (`MONGODB_URI`, `PORT`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `CORS_ORIGIN`, `VITE_API_URL`) | done |
+| Configuration | Environment variables (`MONGODB_URI`, `PORT`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `CORS_ORIGIN`, `REDIS_URL`, `CACHE_TTL_SECONDS`, `TRUST_PROXY`, the `RATE_LIMIT_*` set, `MONGOOSE_AUTO_INDEX`, `VITE_API_URL`) | done |
 | Deployment | Hosted frontend, API and database | 8 |
 
 Testing today: unit tests (no database) cover the destructive-script guard, the benchmark safety rules, the validation rules (bodies and query strings), the job normalization and pay rules, `pickWritable`, the job query builder, pagination, token verification and password hashing. The endpoints, the authorization rules and the search were checked by hand with curl and in the browser, and have no automated tests.
 
 ## 7. Known gaps and risks
 
-- **No rate limiting:** login can be tried as often as an attacker likes, so passwords can be brute-forced. Phase 5.
+- **Fail open means no cache and no limits when Redis fails:** the API keeps serving from MongoDB, so a Redis outage is invisible to users but also removes the brute-force protection until Redis is back. The alternative (fail closed) would make Redis a dependency of every request.
+- **Every job write empties the whole list cache,** even when only one city is affected (the version number covers all keys). That suits a read-heavy workload; with frequent writes the hit ratio drops (see the writes scenario in [docs/metrics.md](../metrics.md)).
+- **Single-flight is per process:** several API instances each run their own load for a popular key that has just expired, so a stampede is reduced but not removed.
+- **Rate limits are per IP:** many real users behind one address (a mobile carrier, an office) share one limit, and the numbers are starting values nobody has measured against real traffic. The fixed window allows a burst of up to twice the limit across a window boundary.
+- **`trust proxy` must be set correctly when deployed** (`TRUST_PROXY`, Phase 8). Too low and all clients share one limit; too high and clients can fake their address.
+- **`allkeys-lru` can evict rate limit counters** when Redis is full, which slightly weakens the limits. Accepted at this scale.
 - **Tokens cannot be revoked before they expire (1 hour):** logout only discards the token on the client. There are no refresh tokens. A deleted user is rejected at once, because the user is loaded on every request.
 - **The token lives in `localStorage`:** any script injected into the page (XSS) could read it. See [010](decisions/010-bearer-token-in-localstorage.md) for the cookie alternative.
 - **No email verification and no password reset:** anyone can register with any email address, and a forgotten password cannot be recovered.
@@ -200,10 +250,10 @@ Testing today: unit tests (no database) cover the destructive-script guard, the 
 - **Offset pagination slows on deep pages:** skip walks past every skipped entry (page 2000 examined 40,000 index keys and took 176 ms). Unhinted deep pages also cost about 8 times more than the same query with a hint, because the planner trials several plans; I measured that but did not find out why the plan is not reused.
 - **`total` is counted on every request:** 40 ms for the unfiltered list at 100,000 jobs, 3 to 14 ms for filtered ones. Kept because the UI shows "page x of y".
 - **Text search is whole-word only:** no prefix matching ("plumb" does not find "plumber") and no typo tolerance. Several words match jobs with any of them.
-- **The job list is the most-read endpoint and is not cached.** Phase 5 addresses it.
 - **Other list endpoints are unbounded:** laborers (admin), contractors (admin) and applications return everything. The "Application Management" screen shows the newest 50 jobs only, and sends one request per job.
 - **Index write cost is unmeasured,** and the index set was tuned on one machine with synthetic data (200 contractors, 100,000 jobs, 30 cities, 60 skills). Real data skews differently.
-- **Cache staleness (Phase 5):** a cached list can be up to one TTL out of date. Decide per endpoint whether that is acceptable.
+- **Cache staleness:** a cached list is normally replaced at once when a job changes. But if Redis is unreachable at the moment of the write, the version is not bumped and the cached list stays until its TTL ends: up to about a minute (plus 10% jitter) out of date. Acceptable for a job list; not acceptable for anything where staleness has a cost, which is why the owner's list, single jobs and the user lookup are not cached.
+- **Only one endpoint is cached,** and only the public list. Other reads (a contractor's public list, single jobs) go to MongoDB every time.
 - **Single region, single database node.**
 
 ## 8. Scaling path
