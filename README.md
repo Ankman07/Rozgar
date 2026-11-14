@@ -13,6 +13,7 @@ A MERN app where laborers look for work and contractors post jobs.
 - Contractor job postings with create, read, update (open/close) and delete, with skills as a list and pay as numbers
 - A public job search (no login): keyword, location, skills, pay range, sort and pages, with the search kept in the URL
 - A Redis cache for the public job list (optional: the API works without Redis) and rate limits on the whole API, with stricter limits on login and registration
+- A Cloudflare Turnstile check (a captcha alternative) on registration and login, verified by the API with Cloudflare before anything else runs
 - Laborers apply once per job; contractors see applicants per job and accept or reject them
 - A dashboard with laborer and contractor views (the sections other than jobs and applications use mock data)
 - A notifications page (mock data)
@@ -64,6 +65,8 @@ Edit `backend/.env` and replace the `JWT_SECRET` placeholder with a random value
 node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 ```
 
+`backend/.env.example` also holds Cloudflare's published **test** keys for Turnstile, so registration and login work locally without a Cloudflare account (see "Turnstile" below). The API refuses to start without `TURNSTILE_SECRET_KEY`, so if your `backend/.env` was made before Phase 6, copy the three `TURNSTILE_*` lines from `.env.example` into it. The frontend reads `VITE_TURNSTILE_SITE_KEY` from `frontend/.env` (copy `frontend/.env.example`), and its form stays disabled without it.
+
 Optional: for the job-list cache and shared rate limits, run a local Redis (reachable from this machine only, with a memory cap) and set `REDIS_URL=redis://localhost:6379` in `backend/.env`. Without it everything still works, just uncached:
 
 ```bash
@@ -97,11 +100,59 @@ npm run dev
 
 | Method + URL | Body | Success | Errors |
 | --- | --- | --- | --- |
-| `POST /api/auth/register` | `{ email, password, role, profile }` (`role` is `laborer` or `contractor`) | 201 + `{ token, user }` | 400 validation, 409 email taken |
-| `POST /api/auth/login` | `{ email, password }` | 200 + `{ token, user }` | 400 validation, 401 invalid email or password |
+| `POST /api/auth/register` | `{ email, password, role, profile, turnstileToken }` (`role` is `laborer` or `contractor`) | 201 + `{ token, user }` | 400 validation, 400 `captcha_required` or `captcha_failed`, 409 email taken, 429, 503 `captcha_unavailable` |
+| `POST /api/auth/login` | `{ email, password, turnstileToken }` | 200 + `{ token, user }` | 400 validation, 400 `captcha_required` or `captcha_failed`, 401 invalid email or password, 429, 503 `captcha_unavailable` |
 | `GET /api/auth/me` | | 200 + `{ user, profile }` | 401 |
 
 Send the token on later requests as `Authorization: Bearer $TOKEN`. A token lasts 1 hour and cannot be revoked before then; logging out only discards it on the client. Status codes: **401** means the caller is not logged in (no, bad or expired token), **403** means they are logged in but not allowed, **429** means too many requests (see below).
+
+### Turnstile (the captcha check)
+
+Registration and login need a Cloudflare Turnstile token. The browser solves a challenge (mostly invisible) and gets a token; the form sends it as `turnstileToken`; **the API sends it to Cloudflare to confirm it is genuine** before anything else expensive happens. A token the API has not confirmed protects nothing, because anyone can call the API without the page. The error answers carry a `code` the frontend reads:
+
+| Answer | `code` | When |
+| --- | --- | --- |
+| 400 | `captcha_required` | no token was sent |
+| 400 | `captcha_failed` | Cloudflare says the token is invalid, expired or already used, or it was made for the other form (`action`), or for another site (`hostname`) |
+| 503 | `captcha_unavailable` | Cloudflare could not be reached within 3 seconds, or answered with something unexpected. The request is refused (fail closed), so during a Cloudflare outage nobody can register or log in |
+
+The order of checks is cheap before expensive: the general rate limit, then JSON parsing and validation, then the login or registration rate limits, then the Cloudflare call, then the handler (password hashing, database).
+
+**Create your own widget (for a real deployment):** in the Cloudflare dashboard open Turnstile, add a widget, choose the **managed** mode, and list the hostnames it may run on (`localhost` for development, later your real domain). Cloudflare gives you a **site key** (public) and a **secret key** (private). Put the site key in `frontend/.env` as `VITE_TURNSTILE_SITE_KEY` and the secret key in `backend/.env` as `TURNSTILE_SECRET_KEY`, and list your hostnames in `TURNSTILE_ALLOWED_HOSTNAMES`. Both `.env` files stay on your machine and are never committed. In production (`NODE_ENV=production`) the API refuses to start if the secret is missing or is one of the test secrets below. There is no setting that turns the check off.
+
+**Local development uses Cloudflare's published test keys** (they are public and not secrets; the values are in the two `.env.example` files). They behave like the real service with a fixed outcome:
+
+| Site key | Behaviour |
+| --- | --- |
+| `1x00000000000000000000AA` | always passes (visible) |
+| `2x00000000000000000000AB` | always blocks (visible) |
+| `1x00000000000000000000BB` / `2x00000000000000000000BB` | always passes / always blocks (invisible) |
+| `3x00000000000000000000FF` | forces an interactive challenge |
+
+| Secret key (server) | Behaviour |
+| --- | --- |
+| `1x0000000000000000000000000000000AA` | every check passes |
+| `2x0000000000000000000000000000000AA` | every check fails (`invalid-input-response`) |
+| `3x0000000000000000000000000000000AA` | every check reports the token as already used (`timeout-or-duplicate`) |
+
+A test site key produces the dummy token `XXXX.DUMMY.TOKEN.XXXX`. The test secrets return the hostname `example.com` and no `action`, so the API enforces the `hostname` and `action` checks only with a real secret. (The unit tests cover those checks with a fake `fetch`; they have not been run against Cloudflare's real service with real keys.)
+
+**Privacy:** the signup form says it uses Cloudflare Turnstile to prevent abuse. Turnstile runs a check in the visitor's browser. I read Cloudflare's overview of Turnstile; I did **not** read the Turnstile Privacy Addendum, so this README makes no claim about what data is collected. Read it before you publish the site. Some browsers, extensions and privacy settings block the widget, and some real users will not be able to register or log in because of that.
+
+**Deploying (Phase 8):** add the real domain to the widget's allowed hostnames in Cloudflare and to `TURNSTILE_ALLOWED_HOSTNAMES`, and if the frontend host sets a Content Security Policy, allow `https://challenges.cloudflare.com` for scripts and frames. This phase adds no CSP.
+
+### How the defenses fit together
+
+| Threat | Defense | Phase | What it does not cover |
+| --- | --- | --- | --- |
+| Malformed or malicious input | zod validation at the API boundary, and an allow-list of writable fields | 3 | Valid but harmful content (nothing checks what a job description says) |
+| Stealing the password list | bcrypt with a deliberately slow cost, and no password in any response | 3 | Weak passwords the user picks; the rules only set a length |
+| Guessing a password from one machine, or hammering the API | Rate limits per IP (and per IP and email for failed logins), counters in Redis | 5 | Many real users behind one IP are limited together; an attacker with many IPs; the limits vanish if Redis is down |
+| Scripts registering or logging in | Turnstile, checked by the API with Cloudflare | 6 | People paid to solve challenges, a determined targeted attacker, and users whose browser blocks the widget; it depends on Cloudflare being up |
+| Using someone else's request | Signed login tokens (JWT, 1 hour) and role and ownership checks | 3 | A stolen token works until it expires (no revocation); the token sits in `localStorage` |
+| Fake email addresses | nothing yet | | There is no email verification |
+
+Each answers a different question: validation asks "is this well formed?", bcrypt asks "how expensive is each guess?", the rate limits ask "how often?", Turnstile asks "is this a person?", and the token asks "who is this?". None replaces another.
 
 ### Rate limits and the cache
 
@@ -215,7 +266,7 @@ docs/                    Screenshots and demo media
 | [x] | 3. Authentication, roles and validation |
 | [x] | 4. Search, filter and pagination |
 | [x] | 5. Redis caching and rate limiting |
-| [ ] | 6. Cloudflare Turnstile on signup and login |
+| [x] | 6. Cloudflare Turnstile on signup and login |
 | [ ] | 7. Automated tests and CI |
 | [ ] | 8. Deploy and publish |
 
@@ -224,6 +275,7 @@ docs/                    Screenshots and demo media
 - This is a learning project for CRUD and REST with the MERN stack.
 - Rate limits are per client IP, so many real users behind one address (a mobile carrier, an office) share one limit, and a client with many addresses is limited per address. The numbers are starting values, not measured.
 - If Redis fails, caching and rate limits both switch off (the API fails open and keeps serving). Every job write empties the whole cached list, single-flight protection against a cache stampede works inside one API process only, and `allkeys-lru` can evict rate limit counters when Redis is full. `TRUST_PROXY` must be set correctly when deployed.
+- A captcha does not stop people who are paid to solve it or a determined, targeted attacker. If Cloudflare is unreachable, registration and login are refused (fail closed). The check depends on a third party, some users' browsers block the widget, the `hostname` and `action` checks are not exercised against Cloudflare with the test keys, and there is still no email verification.
 - Tokens cannot be revoked before they expire (1 hour), and the frontend keeps the token in `localStorage`, which any injected script could read.
 - There is no email verification and no password reset.
 - Search matches whole words (after stemming), not prefixes or typos. Pages use skip, which gets slower on deep pages, and the total is counted on every request. A cached job list can be up to about a minute out of date if Redis misses a change.
