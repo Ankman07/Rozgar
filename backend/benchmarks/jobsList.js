@@ -49,7 +49,7 @@ const settings = {
   redisUrl: process.env.REDIS_URL ?? 'redis://localhost:6379',
   redisContainer: process.env.REDIS_CONTAINER ?? 'rozgar-redis',
   outDir: process.env.BENCH_OUT_DIR ?? path.join(os.tmpdir(), 'rozgar-bench'),
-  scenarios: argValue('scenarios', 'A,B,C,D').split(','),
+  scenarios: argValue('scenarios', 'A,B,C,D').split(',').filter((name) => name && name !== 'none'),
   duration: Number(argValue('duration', 30)),
   connections: Number(argValue('connections', 50)),
   warmup: Number(argValue('warmup', 5)),
@@ -307,6 +307,11 @@ const measureShapes = async () => {
 // The login limiter, once, with the default limits: wrong passwords until the limiter answers 429.
 const loginBurst = async () => {
   console.log('\n=== Login burst against the default limits (not part of the latency table)');
+  // Rate limit counters live in Redis and outlast the API process. The earlier steps sent hundreds of requests from
+  // this address, which would count against the default 300 per 60 s of this server and make its readiness check
+  // see 429s. Waiting out the window makes the burst start from a clean count without deleting any keys.
+  console.log('  waiting 61 s so earlier requests fall out of the default 60 s window');
+  await sleep(61_000);
   const server = await startServer({ withRedis: true, defaultLimits: true });
   const email = `burst-${Date.now()}@example.com`;
   const attempts = [];

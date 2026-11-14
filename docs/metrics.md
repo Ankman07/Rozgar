@@ -226,3 +226,134 @@ With `allPlansExecution`, the unhinted query trialled 4 candidate plans (3 rejec
 **How counted:** the parameters from `backend/src/validation/querySchemas.js`; the indexes from `Job.schema.indexes()` and `db.jobs.getIndexes()` after `createJobIndexes.js`; the seeded records from the output of `seedJobs.js`.
 
 Not measured: write cost of the indexes, behaviour with several users at once, a cold cache, or any other machine. Not found out: why the planner repeats plan selection for deep pages.
+
+## Phase 5
+
+Caching the public job list and rate limiting, measured with `backend/benchmarks/jobsList.js` and autocannon. **These numbers come from one local machine and will differ elsewhere.** Every figure below is a median of 3 runs, taken from the console output of one full run of the script (see "What was not saved").
+
+### Setup
+
+| | |
+| --- | --- |
+| CPU | AMD Ryzen 7 7840HS, 8 cores, 16 threads |
+| RAM | 15.3 GB |
+| OS | Windows 11 Home 10.0.26300 |
+| Node | 22.15.1 |
+| MongoDB | 7.0.45 in Docker Desktop, database `rozgar_bench_dev` (200 contractors, 100,000 jobs from Phase 4) with the Phase 4 indexes built |
+| Redis | 7.4.12 in Docker Desktop (container `rozgar-redis`) |
+| Load | autocannon 9, 50 connections, 30 s per run, a separate 5 s warm-up before each run (not measured), 3 runs per scenario, median reported |
+| API | one Node process started by the script for each scenario, rate limits raised so they do not interfere, `CACHE_TTL_SECONDS=60`, Mongoose `autoIndex` off |
+| Query mix | 40 different searches, drawn with a skewed (Zipf-like) distribution from a seeded generator: the most popular search is 23.4% of requests and the top 5 are 53.4%. The mix is invented, not taken from real traffic |
+
+Scenarios: **A** no Redis (the API started without `REDIS_URL`); **B** cache on, warm (each run starts from an empty cache and a 5 s warm-up fills it); **C** cache on while one job is patched through the API once per second; **D** cache on, and Redis stopped 10 s into the 30 s run (restarted after the run).
+
+Percentiles are computed from every individual response time, not taken from autocannon's summary (it reports p97.5 and p99, not p95).
+
+### Results
+
+| scenario | req/s | p50 ms | p95 ms | p99 ms | errors | 5xx | hit ratio | responses with no cache |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A: no cache | 563 | 88.5 | 142.2 | 224.4 | 0 | 0 | n/a | 100% |
+| B: cache on, warm | 1488 | 33.0 | 42.6 | 51.3 | 0 | 0 | 100.0% | 0% |
+| C: cache on, one write per second | 1202 | 35.7 | 88.9 | 151.6 | 0 | 0 | 92.8% | 0% |
+| D: Redis stopped 10 s in | 890 | 36.6 | 117.3 | 165.5 | 0 | 0 | 100% of the responses that had a cache (see below) | 42.0% |
+
+The three runs behind each row (req/s): A 527, 563, 569; B 1457, 1488, 1519; C 1202, 1176, 1205; D 890, 880, 916. The max latency was not recorded in the console output, so it is not reported here.
+
+What the numbers show:
+- **The cache helped.** With the cache warm, throughput was 2.6 times that of no cache (1488 against 563 req/s), p50 fell from 88.5 to 33.0 ms and p99 from 224.4 to 51.3 ms.
+- **Writes cost some of it.** With one write per second the hit ratio was 92.8% and p95 was 88.9 ms, twice B's 42.6 ms, because every write empties the whole list cache (decision 022) and the next requests for each popular search are misses again. It was still better than no cache on every row (1202 against 563 req/s, p99 151.6 against 224.4 ms). One write per second is an arbitrary choice; I did not try other rates.
+- **Redis stopping did not break the API.** In D no request failed (0 errors, 0 server errors) and 42.0% of responses were `BYPASS` answers served from MongoDB. D's p95 and p99 (117.3 and 165.5 ms) are worse than B's and better than A's, as expected from a run that is part cache and part no cache. The "hit ratio" in D counts only responses that had a cache, so it is not a useful figure there. I did not measure the time to the first bypass response, or how long the API took to use Redis again after the restart.
+- **Warm latency is not the cache's speed.** With 50 connections at about 1,500 req/s, the single Node process and autocannon share one machine, so the p50 of 33 ms includes queueing for CPU. A single warm request on its own took 4.6 to 6.7 ms (table below). I did not find out how much of the 33 ms is the API process and how much is the load generator.
+
+### Each query shape alone
+
+For each of the 40 searches: bump the version, make one request (a miss, so MongoDB answers), make the same request again (a hit). Repeated 5 times, median. The script counts how many first requests were a `MISS` and how many second requests were a `HIT`, but that count is in the `results.json` that was not written (see "What was not saved"), so I cannot state it for this run. The timings look consistent with misses and hits (cold 11.5 to 254.8 ms, warm 4.6 to 6.7 ms), which is not proof.
+
+| shape (after `/api/jobs`) | cold ms (miss) | warm ms (hit) | saved ms |
+| --- | --- | --- | --- |
+| `(no parameters)` | 58.0 | 6.7 | 51.3 |
+| `?q=plumber` | 25.5 | 5.0 | 20.5 |
+| `?q=welder` | 24.4 | 4.9 | 19.5 |
+| `?location=pune` | 12.7 | 5.1 | 7.6 |
+| `?location=mumbai` | 14.0 | 5.5 | 8.5 |
+| `?skill=welding` | 12.0 | 5.1 | 6.9 |
+| `?q=electrician` | 26.7 | 5.1 | 21.6 |
+| `?location=delhi` | 12.1 | 4.8 | 7.3 |
+| `?q=welder&location=pune` | 23.2 | 4.9 | 18.3 |
+| `?q=mason` | 23.2 | 4.9 | 18.3 |
+| `?skill=masonry` | 13.2 | 5.1 | 8.1 |
+| `?location=nagpur` | 13.3 | 4.8 | 8.5 |
+| `?q=carpenter` | 34.7 | 5.6 | 29.1 |
+| `?page=2` | 50.8 | 5.5 | 45.3 |
+| `?q=driver` | 23.3 | 5.5 | 17.8 |
+| `?location=chennai` | 12.9 | 5.1 | 7.8 |
+| `?skill=plumbing` | 12.0 | 5.0 | 7.0 |
+| `?q=plumber&location=mumbai` | 21.5 | 4.7 | 16.8 |
+| `?period=day&minPay=600` | 36.4 | 5.2 | 31.2 |
+| `?q=painter` | 24.0 | 5.3 | 18.7 |
+| `?location=kolkata` | 11.5 | 4.6 | 6.9 |
+| `?q=cook` | 49.0 | 4.6 | 44.4 |
+| `?location=delhi&skill=welding` | 20.4 | 4.7 | 15.7 |
+| `?skill=carpentry` | 13.0 | 5.6 | 7.4 |
+| `?period=month&minPay=15000` | 19.9 | 5.5 | 14.4 |
+| `?q=arc+welder` | 51.7 | 5.1 | 46.6 |
+| `?location=jaipur` | 11.5 | 4.9 | 6.6 |
+| `?period=day&sort=payHigh` | 35.3 | 5.0 | 30.3 |
+| `?q=welding` | 66.0 | 5.0 | 61.0 |
+| `?location=surat` | 12.8 | 5.5 | 7.3 |
+| `?skill=cooking` | 11.7 | 5.1 | 6.6 |
+| `?q=driver&period=day&minPay=700` | 24.6 | 4.6 | 20.0 |
+| `?skill=welding&skill=masonry` | 22.5 | 4.7 | 17.8 |
+| `?period=day&minPay=900&maxPay=1200` | 150.4 | 4.8 | 145.6 |
+| `?q=cook&location=nagpur&limit=10` | 43.2 | 5.1 | 38.1 |
+| `?period=month&sort=payHigh` | 21.0 | 5.6 | 15.4 |
+| `?period=month&maxPay=20000` | 254.8 | 5.0 | 249.8 |
+| `?page=50` | 50.2 | 5.0 | 45.2 |
+| `?page=200` | 51.2 | 4.6 | 46.6 |
+| `?page=500` | 46.8 | 4.8 | 42.0 |
+
+Saved per request: from 6.6 ms to 249.8 ms, median 18.3 ms. Warm requests all took 4.6 to 6.7 ms.
+- **Some shapes gained little.** 13 searches (a single city, or a single skill) cost 11.5 to 14.0 ms cold against 4.6 to 5.6 ms warm, so the cache saved 6.6 to 8.5 ms each. My reading, not tested: the Phase 4 indexes already make those queries cheap, and the warm path is not free (a version lookup, the cache lookup, and sending the stored answer). For these shapes the cache is a small gain per request. The larger difference between A and B probably also comes from load (fewer queries reaching MongoDB while 50 connections compete), but I did not measure MongoDB's side.
+- **Some shapes gained a lot.** Pay range searches with a maximum (`period=month&maxPay=20000` 254.8 ms, `period=day&minPay=900&maxPay=1200` 150.4 ms), `q=welding` (66.0 ms) and the unfiltered list (58.0 ms) were the slowest cold.
+- No shape was slower with the cache. A miss also pays for the cache lookup and the store; I did not measure that overhead separately, and it is inside the cold numbers above.
+
+### Login burst, default limits
+
+Reported on its own; it is not part of the latency table. One API process with the default limits (5 failed logins per address and email per 15 minutes), 7 wrong-password attempts in a row for one email:
+
+| attempt | status |
+| --- | --- |
+| 1 to 5 | 401 |
+| 6 and 7 | 429, `Retry-After: 898` (seconds), message "Too many failed login attempts for this account from this address. Try again later." |
+
+The retry value is 898 rather than 900 because about 2 s of the 15-minute window had passed. The limit values are design choices (decision 025), not measurements.
+
+### What was not saved, and one mistake
+
+- The login burst step failed in the full run, so the script stopped before it wrote `results.json`. The tables above come from the console output of that run, which was saved, and the medians were computed by hand from the three printed runs. The max latency, the per-shape hit/miss counts and the raw numbers are therefore not in a JSON file.
+- The cause I believe, but did not prove directly: rate limit counters live in Redis and outlast the API process, and the earlier shape step had sent about 400 requests from this address, which counted against the burst server's default 300 per 60 s, so its readiness check saw 429 answers with no `X-Cache` header and gave up after 30 s. The burst step now waits 61 s first. I re-ran only the login burst after that change (`--scenarios none --no-shapes`) and it worked, which fits this explanation but does not prove it. The A to D and per-shape numbers were not re-run.
+
+### Limits of this measurement
+
+- The load generator, the API, MongoDB and Redis share one machine and compete for CPU. Redis and MongoDB run in Docker Desktop, and the API in Node on the host, which adds network overhead that a deployed setup would differ in.
+- autocannon sends the next request as soon as an answer returns (a closed loop), which hides queueing delay that real arriving traffic would show.
+- The 40-search mix and its skew are invented. A flatter mix would give a lower hit ratio; a more skewed one a higher one. I did not test other mixes, or other TTLs.
+- One API process was used. Several instances would each have their own single-flight and their own connection to Redis, which I did not measure.
+- Scenario C used one write per second; D stopped Redis once at 10 s. Other write rates and outage lengths were not tried.
+- The first run of each scenario is not discarded, but each run is preceded by a 5 s warm-up.
+
+### Counts
+
+| | |
+| --- | --- |
+| Cached endpoints | 1 (`GET /api/jobs`) |
+| Rate-limited routes | all of `/api`, with 3 extra policies on authentication (login per address, failed login per address and email, registration): 4 policies in all |
+| Redis key families | 3 (`rozgar:jobs:version`, `rozgar:jobs:list:v<version>:<hash>`, `rozgar:rl:<name>:<client>`) |
+| New dependencies | 3 (`redis`, `express-rate-limit`, `rate-limit-redis`) and 1 dev dependency (`autocannon`) |
+| Automated tests | 206 (126 at the end of Phase 4, so 80 added) |
+| Decision records added | 6 (021 to 026) |
+
+**How counted:** cached endpoints and policies from `backend/src/controllers/jobs.js` and `backend/src/middleware/rateLimiters.js`; tests from the `npm test` summary; dependencies from `backend/package.json`.
+
+Not measured: the effect of the cache on MongoDB's own CPU, memory use in Redis, behaviour with several API instances, the cost of rate limiting per request, and any other machine.
