@@ -357,3 +357,29 @@ The retry value is 898 rather than 900 because about 2 s of the 15-minute window
 **How counted:** cached endpoints and policies from `backend/src/controllers/jobs.js` and `backend/src/middleware/rateLimiters.js`; tests from the `npm test` summary; dependencies from `backend/package.json`.
 
 Not measured: the effect of the cache on MongoDB's own CPU, memory use in Redis, behaviour with several API instances, the cost of rate limiting per request, and any other machine.
+
+## Phase 6
+
+Cloudflare Turnstile on registration and login. **The latency numbers come from one machine on one internet connection and will differ elsewhere.**
+
+### Added latency of the check
+
+Measured with `backend/benchmarks/turnstileLatency.js`: real HTTPS calls from Node 22.15.1 (the built-in `fetch`) to Cloudflare's `siteverify` endpoint, using Cloudflare's published always-pass **test** secret and the dummy token that the test site keys produce. 20 calls one after another, then 3 calls each after 8 s of idle time. Date of the run: 2026-11-14. Network type: not known (a home or office connection on Windows 11; I did not check which).
+
+| | ms |
+| --- | --- |
+| Median of the 20 sequential calls | 16.4 |
+| p95 of the 20 | 22.6 |
+| Maximum of the 20 | 187.6 (the first call, which opens the connection) |
+| Minimum of the 20 | 13.0 |
+| Median of the 19 calls after the first | 16.3 |
+| 3 calls after 8 s idle | 62.6, 113.0, 83.8 |
+| Failed or unavailable | 0 of 23 |
+
+A first run of the same script, made a minute earlier (before the idle calls were added, so 20 calls only), gave median 16.2 ms, p95 20.2 ms, minimum 13.6 ms and a **first call of 1102.4 ms**. The first call differed between the two runs by a factor of about 6 (1102.4 against 187.6 ms). I did not find out why; the likely reason is that the address lookup and the TLS handshake were not cached in the first run, but I did not test that.
+
+What this means, and does not:
+- While the connection is open (calls in a quick sequence), the check added about 16 ms in this setup.
+- After idle time the connection has to be opened again; the three calls after 8 s took 62.6 to 113.0 ms. A visitor whose login follows a quiet period would pay this. A cold start like the 1102.4 ms first call was well under the API's 3 s timeout, but I did not measure how often (or whether) a cold call comes close to 3 s on a slow network.
+- This is Cloudflare's endpoint answering with a **test** secret. A real secret and a real token might be handled differently. The numbers say nothing about the browser side (loading the widget and solving the challenge), which I did not measure.
+- Sequential calls from one machine; nothing about many requests at once.
