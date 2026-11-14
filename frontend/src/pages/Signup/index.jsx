@@ -3,6 +3,7 @@ import { Navigate, useNavigate } from 'react-router-dom';
 import { homeFor, useAuth } from '../../auth/AuthContext';
 import Button from '../../components/Button';
 import Inputs from '../../components/Inputs';
+import { useCountdown } from '../../utils/hooks/useCountdown';
 import styles from './signup.module.css';
 
 const GENDERS = [
@@ -67,6 +68,7 @@ const Signup = () => {
   const [submitting, setSubmitting] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({}); // { fieldName: message } from the API
   const [error, setError] = useState(''); // an error that belongs to no single field
+  const wait = useCountdown(); // runs after a 429 "too many sign-ups"
 
   // Someone who is already logged in has no reason to see the form.
   if (user) return <Navigate to={homeFor(user.role)} replace />;
@@ -111,7 +113,11 @@ const Signup = () => {
       const loggedIn = await register({ email: form.email, password: form.password, role: tab, profile });
       navigate(homeFor(loggedIn.role), { replace: true });
     } catch (err) {
-      showServerErrors(err);
+      if (err.status === 429) {
+        wait.start(err.retryAfter); // the rate limit says wait: count down and keep the form as it is
+      } else {
+        showServerErrors(err);
+      }
       setSubmitting(false);
     }
   };
@@ -234,10 +240,16 @@ const Signup = () => {
               </div>
             </section>
           )}
-          {error && (
+          {wait.remaining > 0 ? (
             <p role="alert" className={`${styles.status} ${styles.error}`}>
-              {error}
+              Too many attempts. Try again in {wait.remaining} {wait.remaining === 1 ? 'second' : 'seconds'}.
             </p>
+          ) : (
+            error && (
+              <p role="alert" className={`${styles.status} ${styles.error}`}>
+                {error}
+              </p>
+            )
           )}
           <div className={styles.buttonGroup}>
             {step > 1 ? (
@@ -247,7 +259,7 @@ const Signup = () => {
             ) : (
               <span />
             )}
-            <Button type="submit" disabled={submitting}>
+            <Button type="submit" disabled={submitting || (step === MAX_STEPS[tab] && wait.remaining > 0)}>
               {step === MAX_STEPS[tab] ? 'Submit' : 'Next'}
             </Button>
           </div>

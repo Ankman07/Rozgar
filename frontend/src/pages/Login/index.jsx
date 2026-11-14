@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { homeFor, useAuth } from '../../auth/AuthContext';
 import Button from '../../components/Button';
 import Inputs from '../../components/Inputs';
+import { useCountdown } from '../../utils/hooks/useCountdown';
 import styles from './login.module.css';
 
 const Login = () => {
@@ -11,6 +12,7 @@ const Login = () => {
   const [form, setForm] = useState({ email: '', password: '' });
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const wait = useCountdown(); // runs after a 429 "too many attempts"
 
   // Someone who is already logged in has no reason to see the form.
   if (user) return <Navigate to={homeFor(user.role)} replace />;
@@ -25,8 +27,13 @@ const Login = () => {
       const loggedIn = await login(form.email, form.password);
       navigate(homeFor(loggedIn.role), { replace: true });
     } catch (err) {
-      // The server gives the same message for an unknown email and a wrong password on purpose.
-      setError(err.message);
+      if (err.status === 429) {
+        // The rate limit says wait: count down instead of letting the user keep pressing the button.
+        wait.start(err.retryAfter);
+      } else {
+        // The server gives the same message for an unknown email and a wrong password on purpose.
+        setError(err.message);
+      }
       setSubmitting(false);
     }
   };
@@ -48,12 +55,18 @@ const Login = () => {
             onChange={onChange}
             required
           />
-          {error && (
+          {wait.remaining > 0 ? (
             <p role="alert" className={styles.error}>
-              {error}
+              Too many attempts. Try again in {wait.remaining} {wait.remaining === 1 ? 'second' : 'seconds'}.
             </p>
+          ) : (
+            error && (
+              <p role="alert" className={styles.error}>
+                {error}
+              </p>
+            )
           )}
-          <Button type="submit" fullWidth disabled={submitting}>
+          <Button type="submit" fullWidth disabled={submitting || wait.remaining > 0}>
             {submitting ? 'Logging in...' : 'Login'}
           </Button>
         </form>

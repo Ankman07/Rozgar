@@ -4,6 +4,7 @@ import Button from '../Button';
 import Inputs from '../Inputs';
 import { jobs as jobsApi } from '../../services/api';
 import { formatPay, splitSkills } from '../../utils/helpers/jobs';
+import { useCountdown } from '../../utils/hooks/useCountdown';
 import styles from './jobSearch.module.css';
 
 const DEBOUNCE_MS = 300;
@@ -46,6 +47,11 @@ const JobSearch = ({ renderAction }) => {
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  // A 429 means "searching too fast". The search is not repeated by itself (no retry loop): the user presses
+  // Try again once the countdown is over.
+  const [limited, setLimited] = useState(false);
+  const [retryKey, setRetryKey] = useState(0);
+  const wait = useCountdown();
 
   // The debounce timer runs later, so it must read the URL as it is then, not as it was when the timer started.
   const latestParams = useRef(searchParams);
@@ -93,6 +99,7 @@ const JobSearch = ({ renderAction }) => {
     const controller = new AbortController();
     setLoading(true);
     setError('');
+    setLimited(false);
     jobsApi
       .search(
         {
@@ -113,13 +120,18 @@ const JobSearch = ({ renderAction }) => {
       })
       .catch((err) => {
         if (err.name === 'AbortError') return; // cancelled on purpose: a newer request is on its way
-        // A validation error carries the useful sentences in `details` ("minPay needs a period...").
-        setError(err.details?.length ? err.details.map((detail) => detail.message).join('. ') : err.message);
+        if (err.status === 429) {
+          setLimited(true);
+          wait.start(err.retryAfter);
+        } else {
+          // A validation error carries the useful sentences in `details` ("minPay needs a period...").
+          setError(err.details?.length ? err.details.map((detail) => detail.message).join('. ') : err.message);
+        }
         setLoading(false);
       });
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [queryKey]);
+  }, [queryKey, retryKey]);
 
   const onText = (e) => setDraft({ ...draft, [e.target.name]: e.target.value });
   const goToPage = (next) => update({ page: next > 1 ? String(next) : '' }, { replace: false });
@@ -165,6 +177,16 @@ const JobSearch = ({ renderAction }) => {
       {error && (
         <p role="alert" className={styles.error}>
           {error}
+        </p>
+      )}
+
+      {limited && (
+        <p role="status" className={styles.muted}>
+          You are searching a little fast. Please wait
+          {wait.remaining > 0 ? ` ${wait.remaining} ${wait.remaining === 1 ? 'second' : 'seconds'}` : ' a moment'}, then{' '}
+          <Button small variant="secondary" disabled={wait.remaining > 0} onClick={() => setRetryKey((key) => key + 1)}>
+            Try again
+          </Button>
         </p>
       )}
 
