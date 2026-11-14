@@ -110,13 +110,14 @@ export const createCache = ({
     //   cache 'MISS'   Redis was reachable, the value came from the loader and was stored (if small enough)
     //   cache 'BYPASS' Redis was off or unreachable, the value came from the loader
     // Concurrent calls for the same key share ONE load, including while Redis is down. The loader's own errors
-    // are passed on and are never cached.
-    wrap(key, loader, { ttl = ttlSeconds } = {}) {
+    // are passed on and are never cached. With `bypass: true` Redis is neither read nor written (the caller
+    // already knows it is unreachable) but concurrent calls still share one load.
+    wrap(key, loader, { ttl = ttlSeconds, bypass = false } = {}) {
       const running = inFlight.get(key);
       if (running) return running;
 
       const load = (async () => {
-        const read = await attempt('get', () => client.get(key));
+        const read = bypass ? { ok: false } : await attempt('get', () => client.get(key));
         if (read.ok && typeof read.value === 'string') {
           try {
             return { value: JSON.parse(read.value), cache: 'HIT' };

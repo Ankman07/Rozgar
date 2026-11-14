@@ -118,6 +118,21 @@ test('wrap: single-flight also protects the database while Redis is unreachable'
   assert.ok(results.every((r) => r.cache === 'BYPASS'));
 });
 
+test('wrap with bypass never touches Redis but still shares one load', async () => {
+  const client = fakeClient();
+  const cache = createCache({ client, log: quiet });
+  let loads = 0;
+  const loader = async () => {
+    loads += 1;
+    await sleep(20);
+    return 'v';
+  };
+  const results = await Promise.all(Array.from({ length: 8 }, () => cache.wrap('rozgar:test:k', loader, { bypass: true })));
+  assert.equal(loads, 1);
+  assert.ok(results.every((r) => r.cache === 'BYPASS'));
+  assert.equal(client.calls.length, 0);
+});
+
 test('wrap: after the shared load finishes, the next call starts a new one', async () => {
   const cache = createCache({ client: fakeClient(), isReady: () => false, log: quiet });
   let loads = 0;
