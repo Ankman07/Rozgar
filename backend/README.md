@@ -11,6 +11,16 @@ npm test
 
 Quick local MongoDB with Docker: `docker run -d -p 27017:27017 --name rozgar-mongo mongo:7`
 
+### Redis (optional)
+
+Redis powers the job-list cache and shares the rate limit counters between API instances. The API works without it: with `REDIS_URL` unset there is no cache, and rate limits use a counter inside each process. Run a local Redis, reachable from this machine only, with a memory cap so a cache cannot grow without bound:
+
+```
+docker run -d --name rozgar-redis -p 127.0.0.1:6379:6379 redis:7 redis-server --maxmemory 128mb --maxmemory-policy allkeys-lru
+```
+
+Then set `REDIS_URL=redis://localhost:6379` in `.env`. With `allkeys-lru`, Redis evicts the least recently used keys when it is full, and that can include rate limit counters, which slightly weakens the limits. That is an accepted trade-off at this scale. Every key the project writes starts with `rozgar:`. The Redis rules for people and agents are in `AGENTS.md`.
+
 The API refuses to start unless `JWT_SECRET` is at least 32 characters. Generate one with `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` and put it in your local `.env` (which git ignores). `CORS_ORIGIN` lists the browser origins allowed to call the API (default `http://localhost:5173`).
 
 ## Where to look

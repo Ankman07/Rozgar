@@ -69,6 +69,32 @@ export const assertLocalHost = (mongoUri, { scriptName = 'unknown script' } = {}
   parseLocalUri(mongoUri, refuser(scriptName));
 };
 
+// For scripts that talk to Redis (the benchmark): only a local Redis, redis:// or rediss://, host compared exactly.
+// A hosted Redis would hold real data and real rate limit counters, so scripts must never be pointed at one.
+export const assertLocalRedisUrl = (redisUrl, { scriptName = 'unknown script' } = {}) => {
+  const refuse = refuser(scriptName);
+
+  if (typeof redisUrl !== 'string' || redisUrl === '') {
+    refuse('no Redis URL was given.');
+  }
+
+  let url;
+  try {
+    url = new URL(redisUrl);
+  } catch {
+    refuse('the Redis URL could not be parsed.');
+  }
+
+  if (url.protocol !== 'redis:' && url.protocol !== 'rediss:') {
+    refuse('the Redis URL must start with redis:// or rediss://.');
+  }
+
+  const host = url.hostname.replace(/^\[|\]$/g, '');
+  if (!LOCAL_HOSTS.includes(host)) {
+    refuse('the Redis host must be exactly localhost, 127.0.0.1 or ::1.');
+  }
+};
+
 // True only when the file is run directly (node file.js), not when it is imported.
 export const isMainModule = (importMetaUrl) =>
   Boolean(process.argv[1]) && importMetaUrl === pathToFileURL(process.argv[1]).href;
