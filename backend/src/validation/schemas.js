@@ -66,7 +66,12 @@ const jobFields = z.object({
   location: optional(text(100)),
 });
 
-const credentials = { email: emailSchema, password: passwordSchema };
+// The Turnstile token travels in the body so it has to survive validation (unknown fields are dropped). The type
+// and the 2048-character limit are checked here; whether it is present is requireTurnstile's job, because a
+// missing token must answer with the code "captcha_required" and not with a generic validation error.
+const turnstileToken = z.string({ error: 'Verification token must be text' }).max(2048, 'Verification token is too long').optional();
+
+const credentials = { email: emailSchema, password: passwordSchema, turnstileToken };
 
 // `role: 'admin'` is not in the list on purpose: admins are not created through the API.
 export const registerSchema = z.discriminatedUnion(
@@ -82,6 +87,7 @@ export const registerSchema = z.discriminatedUnion(
 export const loginSchema = z.object({
   email: z.string({ error: 'Email is required' }).trim().toLowerCase().min(1, 'Email is required').max(254),
   password: z.string({ error: 'Password is required' }).min(1, 'Password is required').max(200),
+  turnstileToken,
 });
 
 export const jobCreateSchema = jobFields;
