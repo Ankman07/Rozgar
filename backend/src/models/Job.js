@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import Application from './Application.js';
+import { registerCacheInvalidation } from '../cache/invalidate.js';
 import { MAX_SKILL_LENGTH, MAX_SKILLS, normalizeLocation, normalizeSkills } from '../utils/jobFields.js';
 
 // Pay is numbers, not text, so jobs can be filtered and sorted by it ("at least 600 a day").
@@ -95,5 +96,10 @@ jobSchema.pre('findOneAndUpdate', function syncLocationKey() {
 jobSchema.post('findOneAndDelete', async (job) => {
   if (job) await Application.deleteMany({ job: job._id });
 });
+
+// The public job list is cached (controllers/jobs.js), so any write to a job can make a cached list wrong:
+// a new job, an edit, a job closing, a delete, the cascade from a contractor delete, a bulk insert. This moves
+// the cache to a new version after each of them. Covered here, on the model, so no write path can forget it.
+registerCacheInvalidation(jobSchema, { insertMany: true, bulkWrite: true });
 
 export default mongoose.model('Job', jobSchema);

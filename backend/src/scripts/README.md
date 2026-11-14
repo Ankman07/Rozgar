@@ -71,3 +71,7 @@ node --env-file=.env src/scripts/explainJobs.js                      # the same 
 Run `seedJobs.js` once: it refuses to run again, because the collections are no longer empty. The refusals (wrong database name, `mongodb+srv://`, a remote host, the flag unset, a non-empty collection) all happen before anything is written.
 
 Set `MONGODB_URI` on the command line rather than in `.env` if your `.env` points at `rozgar_dev`: `node --env-file` does not override a variable that is already set in the environment.
+
+## Redis
+
+Scripts and tests may only connect to a Redis on `localhost`, `127.0.0.1` or `::1` (`assertLocalRedisUrl` in `src/utils/safety.js` enforces it, and `backend/benchmarks/jobsList.js` calls it). They never run `FLUSHALL`, `FLUSHDB`, `KEYS *` or `DEBUG`: the cache is invalidated by changing a version number, and `SCAN` is how you look at keys. Every key starts with `rozgar:`, and nothing may require Redis to be present. The full rules are in the "Redis" section of `AGENTS.md` and `CLAUDE.md`. See `backend/README.md` for the local Redis command.

@@ -14,6 +14,12 @@
 - Never use a connection string from `.env` that points to a hosted or remote database for any script.
 - Data enters the database through the normal API and app flows, not through ad hoc insert commands, unless the user explicitly asks.
 
+## Redis
+- Only ever connect to a local Redis (`localhost`, `127.0.0.1`, `::1`) from scripts and tests.
+- Never run `FLUSHALL`, `FLUSHDB`, `KEYS *` or `DEBUG` commands. Invalidate by changing a version number, and use `SCAN` if you ever need to look at keys.
+- Every key this project writes starts with `rozgar:`.
+- Redis must never be required for the app to work. The API must start and serve requests with Redis absent.
+
 ## Secrets
 - Never commit `.env` files, keys, passwords, tokens or connection strings. Only `.env.example` files with empty or fake values are allowed.
 - Never print a secret in output, logs or commit messages. If you must refer to one, show only the first 4 characters.

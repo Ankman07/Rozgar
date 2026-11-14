@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import Application from './Application.js';
 import Job from './Job.js';
 import User from './User.js';
+import { registerCacheInvalidation } from '../cache/invalidate.js';
 
 const contractorSchema = new mongoose.Schema(
   {
@@ -26,5 +27,11 @@ contractorSchema.post('findOneAndDelete', async (contractor) => {
   await Job.deleteMany({ postedBy: contractor._id });
   await User.deleteOne({ profile: contractor._id }); // and the login that points at this profile
 });
+
+// A cached job list shows each job's contractor (company name and location, see controllers/jobs.js). So a
+// change to a contractor, or the contractor being deleted, can make a cached list wrong. Creating a contractor
+// cannot (a new contractor has no jobs yet), so a first save does not bump. The cascade above also deletes
+// jobs, and the Job model's own hooks bump for those.
+registerCacheInvalidation(contractorSchema, { ignoreNew: true });
 
 export default mongoose.model('Contractor', contractorSchema);

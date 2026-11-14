@@ -4,6 +4,17 @@ export const SORTS = ['newest', 'relevance', 'payHigh'];
 export const MAX_QUERY_LENGTH = 100;
 export const MAX_FILTER_SKILLS = 5;
 
+// The sort that will really be used. The default is relevance when there is a keyword and newest otherwise.
+// `relevance` without a keyword and `payHigh` without a period cannot work, so they fall back to newest.
+// `q` and `period` are the already-normalized values. The cache key uses this too, so `?sort=newest` and no
+// sort at all share one cache entry when they mean the same thing.
+export const resolveSortName = ({ q, period, sort }) => {
+  let sortName = SORTS.includes(sort) ? sort : q ? 'relevance' : 'newest';
+  if (sortName === 'relevance' && !q) sortName = 'newest';
+  if (sortName === 'payHigh' && !period) sortName = 'newest';
+  return sortName;
+};
+
 // Builds the MongoDB filter, sort and projection for a job search. Pure: no database access, so every rule
 // can be unit-tested. Nothing here builds a regular expression from user input: location and skills are
 // compared with exact matches on normalized values, and keywords go to a text index.
@@ -46,11 +57,7 @@ export const buildJobQuery = (params = {}, { isOwner = false } = {}) => {
     if (isBound(params.maxPay)) filter['pay.min'] = { $lte: params.maxPay };
   }
 
-  // The default sort is relevance when there is a keyword and newest otherwise. `relevance` without a
-  // keyword and `payHigh` without a period cannot work, so they fall back to newest.
-  let sortName = SORTS.includes(params.sort) ? params.sort : q ? 'relevance' : 'newest';
-  if (sortName === 'relevance' && !q) sortName = 'newest';
-  if (sortName === 'payHigh' && !period) sortName = 'newest';
+  const sortName = resolveSortName({ q, period, sort: params.sort });
 
   // _id is always the last sort key. Many jobs can share a createdAt, and without a tiebreaker their order
   // is undefined, so items could repeat or vanish between pages.
