@@ -22,7 +22,11 @@ export const buildTurnstileConfig = (env) => {
   const secret = (env.TURNSTILE_SECRET_KEY ?? '').trim();
 
   if (!secret) {
-    throw new Error('TURNSTILE_SECRET_KEY is not set. Copy .env.example to .env (it holds Cloudflare\'s published test secret for development).');
+    throw new Error(
+      production
+        ? 'TURNSTILE_SECRET_KEY is not set. Set it to the secret key of your Turnstile widget (Cloudflare dashboard, Turnstile).'
+        : 'TURNSTILE_SECRET_KEY is not set. Copy .env.example to .env (it holds Cloudflare\'s published test secret for development).'
+    );
   }
   if (production && isTestSecret(secret)) {
     throw new Error('TURNSTILE_SECRET_KEY is one of Cloudflare\'s published test secrets, which always pass or always fail. Use the real secret of your Turnstile widget in production.');
