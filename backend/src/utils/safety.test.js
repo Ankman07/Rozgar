@@ -1,7 +1,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
-import { assertLocalHost, assertLocalRedisUrl, assertSafeToRun, isMainModule } from './safety.js';
+import { assertLocalHost, assertLocalRedisUrl, assertLocalUrl, assertSafeToRun, isMainModule } from './safety.js';
 
 const opts = { scriptName: 'test-script' };
 const GOOD = 'mongodb://localhost:27017/rozgar_dev';
@@ -95,6 +95,25 @@ test('assertLocalHost refuses a remote host, a tricky host, srv, a bad scheme an
 
 test('assertLocalHost names the script in its message', () => {
   assert.throws(() => assertLocalHost('mongodb://db.example.com/x', { scriptName: 'explainJobs' }), /explainJobs/);
+});
+
+// assertLocalUrl is for scripts that send HTTP load: this machine only.
+test('assertLocalUrl allows this machine', () => {
+  assert.doesNotThrow(() => assertLocalUrl('http://localhost:5100', opts));
+  assert.doesNotThrow(() => assertLocalUrl('http://127.0.0.1:5100/api/jobs', opts));
+  assert.doesNotThrow(() => assertLocalUrl('http://[::1]:5100', opts));
+  assert.doesNotThrow(() => assertLocalUrl('https://localhost', opts));
+});
+
+test('assertLocalUrl refuses another machine, a tricky host and a bad scheme', () => {
+  assert.throws(() => assertLocalUrl('http://example.com', opts), /target host/);
+  assert.throws(() => assertLocalUrl('https://api.example.com/api/jobs', opts), /target host/);
+  assert.throws(() => assertLocalUrl('http://localhost.evil.com', opts), /target host/);
+  assert.throws(() => assertLocalUrl('http://localhost@example.com', opts), /target host/);
+  assert.throws(() => assertLocalUrl('http://192.168.1.20:5000', opts), /target host/);
+  assert.throws(() => assertLocalUrl('ftp://localhost', opts), /http:\/\//);
+  assert.throws(() => assertLocalUrl(undefined, opts), /no target URL/);
+  assert.throws(() => assertLocalUrl('not a url', opts), /parsed/);
 });
 
 // assertLocalRedisUrl is for scripts that use Redis: local hosts only.

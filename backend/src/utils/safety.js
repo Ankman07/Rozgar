@@ -69,6 +69,32 @@ export const assertLocalHost = (mongoUri, { scriptName = 'unknown script' } = {}
   parseLocalUri(mongoUri, refuser(scriptName));
 };
 
+// For scripts that send HTTP load (the benchmark): only a server on this machine, http:// or https://, host
+// compared exactly. A load test aimed at someone else's server is an attack, not a benchmark.
+export const assertLocalUrl = (url, { scriptName = 'unknown script' } = {}) => {
+  const refuse = refuser(scriptName);
+
+  if (typeof url !== 'string' || url === '') {
+    refuse('no target URL was given.');
+  }
+
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    refuse('the target URL could not be parsed.');
+  }
+
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    refuse('the target URL must start with http:// or https://.');
+  }
+
+  const host = parsed.hostname.replace(/^\[|\]$/g, '');
+  if (!LOCAL_HOSTS.includes(host)) {
+    refuse('the target host must be exactly localhost, 127.0.0.1 or ::1.');
+  }
+};
+
 // For scripts that talk to Redis (the benchmark): only a local Redis, redis:// or rediss://, host compared exactly.
 // A hosted Redis would hold real data and real rate limit counters, so scripts must never be pointed at one.
 export const assertLocalRedisUrl = (redisUrl, { scriptName = 'unknown script' } = {}) => {
