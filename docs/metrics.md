@@ -421,3 +421,76 @@ What was not observed: the `action` and `hostname` checks against Cloudflare wit
 **How counted:** routes from `backend/src/routes/authRouter.js`; reasons and codes from `services/turnstile.js` and `middleware/requireTurnstile.js`; the failure situations by listing the test names in `services/turnstile.test.js` and grouping the ones that test the same situation; the tests from the `npm test` summary and the three test files.
 
 Not measured: how often the check blocks a real person, the effect of an idle connection on a slow network against the 3 s timeout, and the browser-side cost of loading the widget.
+
+## Phase 7
+
+Automated tests and CI. **All timings are from one Windows 11 machine (Ryzen 7 7840HS, Node 22.15.1, Vitest 3.2.7, MongoDB 7.0.45 started in memory); CI on GitHub has not run, because nothing has been pushed.**
+
+### Test counts
+
+| | files | tests | how obtained |
+| --- | --- | --- | --- |
+| Backend unit (`src/`, `benchmarks/`) | 21 | 257 | Vitest JSON report, grouped by folder. 246 are the Phase 1 to 6 tests ported to Vitest (same names, checked as a list), 11 are new (the cache facade, `createApp`, key prefixes) |
+| Backend API integration (`tests/api/`) | 13 | 329 | same report. Includes 141 in the authorization file (generated from the route table) and 4 that check `docs/test-matrix.md` |
+| Backend Redis integration (`tests/redis/`) | 1 | 14 | same report: 8 always run (the refusal of non-local addresses and cleanup guard), 6 need a real Redis and are **skipped** unless `TEST_REDIS_URL` is set; with it, all 14 pass |
+| **Backend total** | 35 | **600** (594 run, 6 skipped by default) | `npm test` summary, identical in 4 runs |
+| Frontend (`src/**/*.test.*`) | 7 | **66** | `cd frontend && npm test` summary, identical in 3 runs |
+| **All** | 42 | **666** | |
+
+Before this phase there were 246 tests (all backend, all unit) and no frontend tests. Phase 7 added 354 backend and 66 frontend tests.
+
+### Coverage (backend only)
+
+From `cd backend && npm run test:coverage` (V8 coverage through `@vitest/coverage-v8`). It measures every file in `backend/src/` except the test files and `src/scripts/` (the one-off seed and index scripts), and counts files that no test loads. It does **not** measure `benchmarks/`, `tests/` or the frontend (no frontend coverage was run: the coverage package is not one of the allowed frontend dev dependencies).
+
+| | default run (no Redis) | with the Redis tests on |
+| --- | --- | --- |
+| Lines | **94.68%** (2101 / 2219) | 96.48% (2141 / 2219) |
+| Statements | 94.68% (2101 / 2219) | 96.48% (2141 / 2219) |
+| Branches | **96.64%** (605 / 626) | 96.87% (620 / 640) |
+| Functions | 91.82% (146 / 159) | 92.21% (154 / 167) |
+
+The default column is what the CI `backend` job produces (it has no Redis). The right column was produced with `TEST_REDIS_URL=redis://localhost:6379` against a local Redis. There is **no threshold**: nothing fails when the number is low (decision 036).
+
+What the numbers do and do not say, from this report:
+- `src/server.js` is at **0%** (60 lines): no test starts the real server, so the start-up wiring and the shutdown handler are never run by a test. It is the one file where the smoke test (by hand) stands in.
+- `src/middleware/rateLimiters.js` is at **75% lines** by default and **95.93%** with Redis: the Redis-backed store only runs against a real Redis.
+- `src/models/Contractor.js` shows 100% of lines covered, yet when I deleted its cache hook (breakage 5 below) **one** test failed. The line coverage could not tell me that a single assertion was guarding it.
+- The coverage percentage also changed with line endings, not with the tests: the same commit gave 94.68% in the working copy (LF) and 94.30% (2118 / 2246) in a fresh clone on Windows (CRLF), because V8 counted a different number of lines in four files. On the Linux CI runner it will be the LF figure or close to it.
+
+### Time
+
+| | seconds | how obtained |
+| --- | --- | --- |
+| Backend `npm test` | 91.8, 88.1, 87.8 (3 runs); 91.5 with `--sequence.shuffle` | the `Duration` line of each run |
+| Backend `npm run test:coverage` | 100.2 | same |
+| Frontend `npm test` | 23.2, 23.1, 23.5 (3 runs) | same |
+| First backend run on a machine with no MongoDB binary | about 43 for the 253 tests that existed then, of which most was downloading 605 MB | the first integration run in this phase |
+
+Of the backend time, about 17 s is per-file setup (connecting and building indexes), 30 s collecting, and 25 s running the tests (these are sums across Vitest's workers, so they do not add up to the wall-clock figure). The integration files run one after another by design (they share one database), and the registration tests pay for real bcrypt at cost 12 (about half a second each).
+
+### Endpoints with a test
+
+**23 of 23** endpoints have at least one test, and the matrix has **0 `GAP`** cells (`docs/test-matrix.md`). 19 of the 23 get their 429 only through the one shared rate limit middleware, which is tested on 4 routes. How counted: the endpoints are read from the Express routers by `tests/helpers/routes.js`; a test (`tests/api/test-matrix.test.js`) fails if the matrix lists a different set, names a test that does not exist, or states a wrong number of `GAP` cells.
+
+### Deliberate breakage
+
+Each of five important checks was broken by hand, one at a time, with `cd backend && npx vitest run tests/api` (the fifth also ran `src/cache`), and restored with `git checkout`; `git status` was clean afterwards. **5 of 5 were caught.**
+
+| Break | Tests that failed |
+| --- | --- |
+| Removed the ownership check on `PATCH /api/jobs/:id` | 1: `PATCH /api/jobs/:id › 403 for contractor B` |
+| Made `GET /api/laborers` (admin only) public | 7: the 401 and four 403 rows of the route table, and the two admin-token tests |
+| Accepted `postedBy` from the body when a job is created | 7: the two `POST /api/jobs` 201 rows, the create test, the two identity tests and two cache tests that create a job |
+| Removed the unique index on applications | 3: the 409 row, the duplicate-application test, and the two-at-once test |
+| Removed the cache version bump from the Contractor model | 1: `changing a contractor (the company name is shown on every job)` |
+
+Nothing was uncaught, so no test had to be added after this check. Two of the five were caught by a single test, which is thin: a single wrong assertion in those tests would leave the break unnoticed.
+
+### Flakiness found while writing the tests
+
+- Two test files ran at the same moment and wiped each other's data in the shared `rozgar_test` database (3 failures in a two-file run, 0 once files ran one after another). Vitest ignores the file-parallelism setting inside a project, so it is set for the whole run.
+- One test failed once in the first five full runs because two applications created in the same millisecond tie on `createdAt`, and that list has no tiebreaker. The test now sets an explicit time.
+- A frontend debounce test failed when the fake clock was also allowed to run in real time. The fake timers now move only when a test moves them.
+
+Not measured: mutation testing beyond the five hand-made breaks, how long the CI run takes on GitHub, frontend coverage, and how the suite behaves with a MongoDB version other than 7.0.45.
