@@ -13,6 +13,7 @@ const jobBody = { title: 'Mason wanted', description: 'Brick work for a new hous
 export const ROUTE_TABLE = [
   // Public
   { method: 'GET', pattern: '/api/health', request: () => ({ url: '/api/health' }), expected: publicRoute(200) },
+  { method: 'GET', pattern: '/api/ready', request: () => ({ url: '/api/ready' }), expected: publicRoute(200) },
   { method: 'POST', pattern: '/api/auth/register', request: () => ({ url: '/api/auth/register', body: {} }), expected: publicRoute(400) }, // empty body: reaches validation, so it is public
   { method: 'POST', pattern: '/api/auth/login', request: () => ({ url: '/api/auth/login', body: {} }), expected: publicRoute(400) },
   { method: 'GET', pattern: '/api/auth/me', request: () => ({ url: '/api/auth/me' }), expected: allow(200) },

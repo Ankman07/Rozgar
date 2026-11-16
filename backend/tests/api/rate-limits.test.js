@@ -14,9 +14,9 @@ const loginBody = (email, password) => ({ email, password, turnstileToken: 'test
 describe('the general limit', () => {
   it('the (n+1)th request is a 429 with Retry-After, the standard RateLimit headers and the JSON error', async () => {
     const { api } = buildTestApp({ limits: { RATE_LIMIT_API_MAX: '3', RATE_LIMIT_API_WINDOW_SECONDS: '60' } });
-    for (let i = 0; i < 3; i += 1) expect((await api.get('/api/health')).status).toBe(200);
+    for (let i = 0; i < 3; i += 1) expect((await api.get('/api/jobs')).status).toBe(200);
 
-    const limited = await api.get('/api/health');
+    const limited = await api.get('/api/jobs');
     expect(limited.status).toBe(429);
     expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
     expect(Number(limited.headers['retry-after'])).toBeLessThanOrEqual(60);
@@ -29,7 +29,7 @@ describe('the general limit', () => {
 
   it('a request that is allowed also carries the RateLimit headers, so a client can see its allowance', async () => {
     const { api } = buildTestApp({ limits: { RATE_LIMIT_API_MAX: '5' } });
-    const response = await api.get('/api/health');
+    const response = await api.get('/api/jobs');
     expect(response.status).toBe(200);
     expect(response.headers.ratelimit).toMatch(/r=4/); // 4 requests left of 5
     expect(response.headers['ratelimit-policy']).toMatch(/q=5/); // the quota
@@ -37,7 +37,7 @@ describe('the general limit', () => {
 
   it('applies to every /api route, not only some: a different route is limited too, and a non-API path is not', async () => {
     const { api } = buildTestApp({ limits: { RATE_LIMIT_API_MAX: '2' } });
-    await api.get('/api/health');
+    await api.get('/api/auth/me'); // a 401, but it still counts
     await api.get('/api/jobs');
     expect((await api.get('/api/jobs')).status).toBe(429);
     expect((await api.post('/api/auth/login').send({})).status).toBe(429); // the general limit comes before everything
@@ -45,11 +45,25 @@ describe('the general limit', () => {
 
   it('limiters are independent per app instance in these tests: a fresh app starts at zero', async () => {
     const first = buildTestApp({ limits: { RATE_LIMIT_API_MAX: '1' } });
-    await first.api.get('/api/health');
-    expect((await first.api.get('/api/health')).status).toBe(429);
+    await first.api.get('/api/jobs');
+    expect((await first.api.get('/api/jobs')).status).toBe(429);
 
     const second = buildTestApp({ limits: { RATE_LIMIT_API_MAX: '1' } });
-    expect((await second.api.get('/api/health')).status).toBe(200);
+    expect((await second.api.get('/api/jobs')).status).toBe(200);
+  });
+
+  it('the platform probes /api/health and /api/ready are exempt: they never use up the allowance or get a 429', async () => {
+    // A hosting platform asks every few seconds. If the probes counted, they would fill the allowance of the
+    // platform's address (and, with a hosted Redis, spend a command each). Visitors' requests still count.
+    const { api } = buildTestApp({ limits: { RATE_LIMIT_API_MAX: '2' } });
+    for (let i = 0; i < 20; i += 1) {
+      expect((await api.get('/api/health')).status).toBe(200);
+      expect((await api.get('/api/ready')).status).toBe(200);
+    }
+    expect((await api.get('/api/health')).headers.ratelimit).toBeUndefined(); // not counted, so no allowance to report
+    expect((await api.get('/api/jobs')).status).toBe(200); // the allowance of 2 is untouched
+    expect((await api.get('/api/jobs')).status).toBe(200);
+    expect((await api.get('/api/jobs')).status).toBe(429);
   });
 });
 

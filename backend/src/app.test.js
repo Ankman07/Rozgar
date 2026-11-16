@@ -32,9 +32,11 @@ describe('createApp', () => {
     const limiterThatCounts = (name) => (req, res, next) => ((calls[name] += 1), next());
     const appA = createApp({ limiters: { ...fakeLimiters, api: limiterThatCounts('a') }, verifyTurnstile: async () => ({ ok: true }) });
     const appB = createApp({ limiters: { ...fakeLimiters, api: limiterThatCounts('b') }, verifyTurnstile: async () => ({ ok: true }) });
-    await request(appA).get('/api/health');
-    await request(appA).get('/api/health');
-    await request(appB).get('/api/health');
+    // /api/nope goes through the rate limiter and ends in the 404 handler, without touching a database.
+    // (/api/health does not: the platform probes are answered before the limiter.)
+    await request(appA).get('/api/nope');
+    await request(appA).get('/api/nope');
+    await request(appB).get('/api/nope');
     expect(calls).toEqual({ a: 2, b: 1 });
   });
 
