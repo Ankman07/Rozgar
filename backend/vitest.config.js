@@ -16,7 +16,8 @@ export default defineConfig({
         test: {
           name: 'unit',
           environment: 'node',
-          include: ['src/**/*.test.js', 'benchmarks/**/*.test.js'],
+          // tests/scripts/ tests the pure parts of the scripts in the repository's scripts/ folder (the smoke test).
+          include: ['src/**/*.test.js', 'benchmarks/**/*.test.js', 'tests/scripts/**/*.test.js'],
         },
       },
       {
