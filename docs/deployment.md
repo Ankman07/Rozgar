@@ -50,7 +50,7 @@ The API reads its settings from the environment. In production there is no `.env
 | `TURNSTILE_VERIFY_URL` | **must not be set** | | | the server refuses to start in production if it is set |
 | `ALLOW_DESTRUCTIVE_SCRIPTS` | **must not be set** | | | for local scripts only |
 
-With `NODE_ENV=production` the server refuses to start unless the required settings are safe (`backend/src/config/production.js`: 20 checks on 8 variables). It lists every problem without printing a value.
+With `NODE_ENV=production` the server refuses to start unless the required settings are safe (`backend/src/config/production.js`: 20 checks on 7 variables). It lists every problem without printing a value.
 
 ### Frontend (set in Vercel)
 

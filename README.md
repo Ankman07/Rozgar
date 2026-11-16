@@ -145,7 +145,7 @@ cd backend && npm run test:coverage  # the same, with a coverage report in backe
 cd frontend && npm test              # component tests (Vitest, Testing Library, jsdom)
 ```
 
-There are 600 backend tests (257 unit, 329 API integration, 14 Redis) and 66 frontend tests, run with Vitest. The backend integration tests start a real MongoDB in memory (`mongodb-memory-server`), so no database needs to be running and your own databases are never touched: the tests ignore `MONGODB_URI` and `REDIS_URL`. **The first run downloads the MongoDB binary (about 600 MB on Windows) once** and keeps it for later runs. Six tests need a real Redis; they are skipped unless you opt in with a local Redis (see `backend/README.md`). `docs/test-matrix.md` lists, for every endpoint, which test covers which outcome. Coverage is reported, not enforced: no build fails on a low number (decision 036), and the numbers are in `docs/metrics.md`.
+There are 680 backend tests (325 unit, 341 API integration, 14 Redis) and 90 frontend tests, run with Vitest. The backend integration tests start a real MongoDB in memory (`mongodb-memory-server`), so no database needs to be running and your own databases are never touched: the tests ignore `MONGODB_URI` and `REDIS_URL`. **The first run downloads the MongoDB binary (about 600 MB on Windows) once** and keeps it for later runs. Six tests need a real Redis; they are skipped unless you opt in with a local Redis (see `backend/README.md`). `docs/test-matrix.md` lists, for every endpoint, which test covers which outcome. Coverage is reported, not enforced: no build fails on a low number (decision 036), and the numbers are in `docs/metrics.md`.
 
 ### CI
 

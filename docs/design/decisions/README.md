@@ -59,5 +59,13 @@ What gets easier, what gets harder, what we must remember later.
 | [035 Test isolation and no-flakiness rules](035-test-isolation-and-no-flakiness-rules.md) | accepted |
 | [036 Coverage is reported, not gated](036-coverage-reported-not-gated.md) | accepted |
 | [037 CI pipeline design](037-ci-pipeline-design.md) | accepted |
+| [038 A split hosting layout: Vercel, Render, Atlas, Upstash](038-hosting-split-vercel-render-atlas-upstash.md) | accepted (not deployed yet) |
+| [039 CORS allows one exact origin, never a wildcard](039-cors-exact-origin-no-wildcards.md) | accepted |
+| [040 A production configuration that refuses to start when it is unsafe](040-production-config-fails-fast.md) | accepted |
+| [041 Liveness and readiness are different questions](041-liveness-and-readiness-endpoints.md) | accepted |
+| [042 Configuration comes from the environment, not from a file, in production](042-environment-variables-not-env-files-in-production.md) | accepted |
+| [043 Security headers, and a CSP in report-only mode first](043-csp-report-only-first-and-security-headers.md) | accepted (not enforcing yet) |
+| [044 Cold starts and the free tiers](044-cold-start-handling-and-free-tier-limits.md) | accepted |
+| [045 Demo data goes in through the app, and the demo says what it is](045-demo-data-through-the-app-with-a-demo-notice.md) | accepted |
 
-Records 001 and 002 were written after the fact from existing code. Records 003 to 007 were written with the Phase 2 code, 008 to 014 with the Phase 3 code, 015 to 020 with the Phase 4 code, 021 to 026 with the Phase 5 code, 027 to 031 with the Phase 6 code, and 032 to 037 with the Phase 7 code.
+Records 001 and 002 were written after the fact from existing code. Records 003 to 007 were written with the Phase 2 code, 008 to 014 with the Phase 3 code, 015 to 020 with the Phase 4 code, 021 to 026 with the Phase 5 code, 027 to 031 with the Phase 6 code, 032 to 037 with the Phase 7 code, and 038 to 045 with the Phase 8 (Part A) code.
