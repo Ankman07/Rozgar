@@ -21,6 +21,9 @@ export const cache = {
   get enabled() {
     return active.enabled;
   },
+  get prefix() {
+    return active.prefix;
+  },
   ready: () => active.ready(),
   get: (...args) => active.get(...args),
   set: (...args) => active.set(...args),

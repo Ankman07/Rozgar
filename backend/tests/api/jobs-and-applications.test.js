@@ -140,7 +140,9 @@ describe('applications', () => {
 
   it('GET /api/jobs/:jobId/applications › the owner sees the applicants, newest first; 404 for an unknown job', async () => {
     const w = await buildWorld();
-    await makeApplication(w.laborerY.profile, w.job);
+    // Two applications created a few milliseconds apart can get the SAME createdAt, and the list has no tiebreaker,
+    // so "newest first" would be a coin toss and this test would fail now and then. An explicit later time removes the tie.
+    await makeApplication(w.laborerY.profile, w.job, { createdAt: new Date(Date.now() + 60_000) });
     const response = await authed(api, w.contractorA.token).get(`/api/jobs/${w.job._id}/applications`);
 
     expect(response.status).toBe(200);

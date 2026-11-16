@@ -31,7 +31,9 @@ export const verifierThatSays = (result) => {
 //   redisClient      a fake Redis client (tests/helpers/fakeRedis.js). Without one there is no cache.
 //   cacheOptions     extra options for createCache, for example { timeoutMs: 20 } to make a hanging client quick to give up
 // Returns { app, api, verify }. `api` is the Supertest entry point.
-export const buildTestApp = ({ verifyTurnstile = acceptingVerifier(), limits = {}, redisClient = null, cacheOptions = {} } = {}) => {
+//   redis            a real Redis connection (createRedisConnection) for the rate limit counters: only the Redis tests use it
+//   keyPrefix        the namespace the rate limit counters are written under (Redis tests only)
+export const buildTestApp = ({ verifyTurnstile = acceptingVerifier(), limits = {}, redisClient = null, cacheOptions = {}, redis, keyPrefix } = {}) => {
   const config = buildRateLimitConfig({
     RATE_LIMIT_API_MAX: '1000000',
     RATE_LIMIT_LOGIN_IP_MAX: '1000000',
@@ -47,7 +49,7 @@ export const buildTestApp = ({ verifyTurnstile = acceptingVerifier(), limits = {
   );
 
   // Every call builds new limiters, so each test starts with fresh counters: nothing is shared between tests.
-  const limiters = createRateLimiters({ config, log: { warn() {} } });
+  const limiters = createRateLimiters({ config, redis, keyPrefix, log: { warn() {} } });
   const app = createApp({ limiters, verifyTurnstile });
   return { app, api: request(app), verify: verifyTurnstile };
 };
