@@ -6,7 +6,7 @@ A small REST API for learning CRUD, REST design, authentication and authorizatio
 cp .env.example .env     # then set MONGODB_URI and JWT_SECRET
 npm install
 npm run dev
-npm test
+npm test                 # all tests (see "Tests" below)
 ```
 
 Quick local MongoDB with Docker: `docker run -d -p 27017:27017 --name rozgar-mongo mongo:7`
@@ -22,6 +22,42 @@ docker run -d --name rozgar-redis -p 127.0.0.1:6379:6379 redis:7 redis-server --
 ```
 
 Then set `REDIS_URL=redis://localhost:6379` in `.env`. With `allkeys-lru`, Redis evicts the least recently used keys when it is full, and that can include rate limit counters, which slightly weakens the limits. That is an accepted trade-off at this scale. Every key the project writes starts with `rozgar:`. The Redis rules for people and agents are in `AGENTS.md`.
+
+## Tests
+
+```
+npm test                 # vitest run: everything below, once
+npm run test:watch       # re-runs the tests that a change affects
+npm run test:coverage    # the same as npm test, plus a report in coverage/ (open coverage/index.html)
+npx vitest run tests/api/cache.test.js    # one file
+npx vitest run -t "403 for contractor B"  # tests whose name contains this
+```
+
+Two kinds of test, in two Vitest projects (`vitest.config.js`):
+
+- **Unit** (`src/**/*.test.js`, `benchmarks/*.test.js`): pure logic and code that takes fakes. No database, no network. They live next to the code they test.
+- **Integration** (`tests/api/`, `tests/redis/`): the HTTP contract through Supertest, against `createApp` and a **real MongoDB running in memory** (`mongodb-memory-server`, pinned to 7.0.45 in `tests/setup/globalSetup.js`). One mongod starts per run and the tests use a database named `rozgar_test` on it. The first run downloads the binary (about 600 MB on Windows) into your cache; later runs reuse it. Integration files run one after another, because they share that database.
+
+How the tests stay away from your data: `npm test` does not load `.env`, the test setup deletes `MONGODB_URI` and `REDIS_URL` from the environment and sets test values (a fixture `JWT_SECRET`, Cloudflare's always-pass test secret), the database is cleared only through `assertSafeToRun`, and the real `fetch` is replaced by one that fails the test, so nothing can reach the internet. To see it hold, run `MONGODB_URI=mongodb://10.255.255.1/x REDIS_URL=redis://10.255.255.1 npm test`.
+
+What is in `tests/`:
+
+| Path | What it is |
+| --- | --- |
+| `tests/setup/` | `globalSetup.js` starts the in-memory MongoDB; `perFile.js` connects, builds every model's indexes, stubs `fetch`, and resets the cache after each test |
+| `tests/helpers/` | `factories.js` (create data straight through the models: fast, but it skips the API's rules), `auth.js` (`registerAs`, `loginAs`, `authed` use the real endpoints), `world.js` (a small cast: two laborers, two contractors, an admin, a job and an application), `app.js` (`buildTestApp` wires `createApp` with fakes and small limits), `fakeRedis.js`, `routeTable.js` (every route and what each kind of caller must get) |
+| `tests/api/` | one file per area: auth, authorization (generated from the route table), identity and mass assignment, sensitive data, jobs and applications, search and pagination, cache, rate limits, ids and 404s |
+| `tests/redis/` | tests against a real Redis |
+
+**The Redis tests** (six of them) run only when `TEST_REDIS_URL` is set, and refuse any address that is not `localhost`, `127.0.0.1` or `::1`. Start a local Redis (the command in "Redis (optional)" above) and run:
+
+```
+TEST_REDIS_URL=redis://localhost:6379 npx vitest run tests/redis
+```
+
+They write only under a key prefix of their own (`rozgar:test-<random>`) and delete exactly that prefix at the end with `SCAN` and `UNLINK`. They never use `FLUSHALL`, `FLUSHDB` or `KEYS`.
+
+**Writing a test:** name it so a failure reads like a sentence (`PATCH /api/jobs/:id › 403 for contractor B`); assert the status and the important parts of the body, and the database afterwards where it matters; create the data the test needs inside the test; do not sleep (a token that is already expired, or fake timers, instead). A new route fails `tests/api/authorization.test.js` until it has a row in `tests/helpers/routeTable.js`, and `docs/test-matrix.md` has to be updated too (`tests/api/test-matrix.test.js` checks it).
 
 ## Where to look
 
@@ -42,7 +78,9 @@ Then set `REDIS_URL=redis://localhost:6379` in `.env`. With `allkeys-lru`, Redis
 | `src/validation/` and `src/middleware/validate.js` | zod schemas and the 400 response they produce |
 | `src/utils/passwords.js`, `src/utils/tokens.js` | bcrypt hashing and signed login tokens |
 | `src/middleware/errorHandler.js` | How errors become 400/404/409/413/500 responses |
-| `src/app.js` | Middleware order and where each resource is mounted |
+| `src/app.js` | `createApp(deps)`: the composition root, middleware order and where each resource is mounted |
+| `src/server.js` | The only place that builds the real Redis connection, cache, rate limiters and Turnstile verifier and hands them to `createApp` |
+| `tests/` and `vitest.config.js` | The integration tests, their setup and helpers (see "Tests" above) |
 
 ## Accounts and tokens
 

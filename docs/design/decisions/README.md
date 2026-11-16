@@ -53,5 +53,11 @@ What gets easier, what gets harder, what we must remember later.
 | [029 Check order: cheap before expensive](029-check-order-cheap-before-expensive.md) | accepted |
 | [030 Cloudflare's test keys instead of an off switch](030-test-keys-instead-of-an-off-switch.md) | accepted |
 | [031 Tokens work once, so the widget is reset after every submit](031-single-use-token-and-widget-reset.md) | accepted |
+| [032 Vitest and Supertest for all tests](032-vitest-and-supertest.md) | accepted |
+| [033 A real MongoDB in memory for the integration tests](033-in-memory-mongodb-for-integration-tests.md) | accepted |
+| [034 A composition root: createApp(deps)](034-composition-root-and-dependency-injection.md) | accepted |
+| [035 Test isolation and no-flakiness rules](035-test-isolation-and-no-flakiness-rules.md) | accepted |
+| [036 Coverage is reported, not gated](036-coverage-reported-not-gated.md) | accepted |
+| [037 CI pipeline design](037-ci-pipeline-design.md) | accepted |
 
-Records 001 and 002 were written after the fact from existing code. Records 003 to 007 were written with the Phase 2 code, 008 to 014 with the Phase 3 code, 015 to 020 with the Phase 4 code, 021 to 026 with the Phase 5 code, and 027 to 031 with the Phase 6 code.
+Records 001 and 002 were written after the fact from existing code. Records 003 to 007 were written with the Phase 2 code, 008 to 014 with the Phase 3 code, 015 to 020 with the Phase 4 code, 021 to 026 with the Phase 5 code, 027 to 031 with the Phase 6 code, and 032 to 037 with the Phase 7 code.

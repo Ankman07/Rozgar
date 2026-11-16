@@ -3,7 +3,9 @@
 ## Editing code safely
 - Do not use `sed`, `awk`, `perl -i`, or other stream editors to change source files. Use the editor or file-edit tool so the change is explicit.
 - After any edit that touches imports, exports, routes or more than one file, run `git diff` on the changed files and read it before moving on. Check that no import or export line was lost.
-- Before every commit, run the build and the tests that exist: `cd frontend && npm run build` and, once tests exist, `cd backend && npm test`. Do not commit if either fails.
+- Before every commit, run `npm test` in both `backend` and `frontend`, and `cd frontend && npm run build`. Do not commit if any of them fails.
+- Never weaken, skip or delete a test to make it pass, and never add retries. If a test fails, fix the code or fix the test for a reason you can state.
+- A bug fix needs a test that failed before the fix and passes after it.
 - Keep changes inside the scope of the task. No unrelated cleanups or formatting changes.
 - If you notice you made a mistake, say so in your report, even if you already fixed it.
 
@@ -13,6 +15,7 @@
 - Scripts must run only when executed directly, never when imported.
 - Never use a connection string from `.env` that points to a hosted or remote database for any script.
 - Data enters the database through the normal API and app flows, not through ad hoc insert commands, unless the user explicitly asks.
+- Tests never connect to a database that is not the in-memory one the test setup starts. They ignore `MONGODB_URI` and `REDIS_URL`, and the Redis tests run only against a local Redis named by `TEST_REDIS_URL`.
 
 ## Redis
 - Only ever connect to a local Redis (`localhost`, `127.0.0.1`, `::1`) from scripts and tests.
