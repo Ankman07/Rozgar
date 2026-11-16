@@ -45,7 +45,7 @@ export const listJobs = async (req, res) => {
   const version = await cache.getVersion(); // null when Redis is off or unreachable
 
   const { value, cache: status } = await cache.wrap(
-    jobsListKey(params, version ?? 0),
+    jobsListKey(params, version ?? 0, cache.prefix),
     () => runSearch(params, { isOwner: false }),
     { bypass: version === null }
   );

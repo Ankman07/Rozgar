@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import { RedisStore } from 'rate-limit-redis';
-import { redis as defaultRedis } from '../cache/index.js';
 import { createThrottledWarn } from '../cache/throttledWarn.js';
 
 // Rate limiting. Every number here is a STARTING VALUE chosen by design, not a measurement, and each can be
@@ -112,7 +111,11 @@ const emailFingerprint = (email) =>
 // whole IPv6 range could rotate addresses and never hit the limit.
 const clientIp = (req) => ipKeyGenerator(req.ip ?? '');
 
-export const createRateLimiters = ({ config = buildRateLimitConfig(), redis = defaultRedis, log = console } = {}) => {
+// `redis` is the connection from cache/redisClient.js. Without one (or with Redis off) each limiter keeps its own
+// in-process counter. server.js passes the real connection; tests pass a small config and no Redis.
+// `keyPrefix` is only ever changed by the Redis tests, so a test run counts under its own namespace and can clean
+// up exactly its own keys. The default is the real prefix.
+export const createRateLimiters = ({ config = buildRateLimitConfig(), redis = { enabled: false }, log = console, keyPrefix = 'rozgar:rl' } = {}) => {
   // The library logs store errors through this. Without throttling an outage would log once per request.
   const warn = createThrottledWarn((message) => log.warn(message));
   const logger = {
@@ -135,7 +138,7 @@ export const createRateLimiters = ({ config = buildRateLimitConfig(), redis = de
       logger,
       // Redis when it is configured. Without Redis the default in-memory store is used: the limit still holds,
       // but per process, and it resets on restart. (When Redis is configured but down, limits are skipped.)
-      ...(redis.enabled && { store: new SharedRedisStore({ redis, prefix: `rozgar:rl:${name}:` }) }),
+      ...(redis.enabled && { store: new SharedRedisStore({ redis, prefix: `${keyPrefix}:${name}:` }) }),
       // express-rate-limit has already set the Retry-After header when this runs. The number is repeated in
       // the body because a browser on another origin cannot read headers that are not exposed by CORS.
       handler: (req, res) => {
@@ -167,6 +170,3 @@ export const createRateLimiters = ({ config = buildRateLimitConfig(), redis = de
     }),
   };
 };
-
-// The limiters the app uses, built once from the environment.
-export const limiters = createRateLimiters();

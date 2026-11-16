@@ -50,6 +50,8 @@ export const stableStringify = (value) => {
 
 // rozgar:jobs:list:v<version>:<sha1 of the canonical search>
 // The version comes first so a new version leaves every old key unreachable. The hash keeps the key short
-// and free of user text.
-export const jobsListKey = (params, version) =>
-  `rozgar:jobs:list:v${version}:${createHash('sha1').update(stableStringify(canonicalJobParams(params))).digest('hex')}`;
+// and free of user text. `prefix` is only ever changed by the Redis tests, so a test run writes under its own
+// namespace and can clean up exactly its own keys; the default is the real prefix.
+export const DEFAULT_KEY_PREFIX = 'rozgar:jobs';
+export const jobsListKey = (params, version, prefix = DEFAULT_KEY_PREFIX) =>
+  `${prefix}:list:v${version}:${createHash('sha1').update(stableStringify(canonicalJobParams(params))).digest('hex')}`;

@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import Job from '../models/Job.js';
 import { jobCreateSchema, jobUpdateSchema, paySchema, skillsSchema } from '../validation/schemas.js';

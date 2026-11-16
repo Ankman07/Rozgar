@@ -288,7 +288,48 @@ The widget produces a token in the browser. The form sends it with the credentia
 
 ## Phase 7: Automated tests and CI
 
-Not started.
+Commits: `d84802a`, `a4f1611`, `dca3b8d`, `9dc763a`, `3a1374d`, `d6f2275`, `8f81e40`, `18389c8`, plus the commit that added the documentation, decision records 032 to 037 and this entry.
+
+**What I built**
+- Vitest in both folders, the 246 old tests ported (same names), and a test environment: a real MongoDB in memory (`mongodb-memory-server`, pinned to 7.0.45), setup that ignores `.env`, `MONGODB_URI` and `REDIS_URL`, factories, and a guard-checked `clearDatabase`.
+- `createApp(deps)`, so tests build the app with fakes through the same door `server.js` uses.
+- 329 API integration tests with Supertest, 14 Redis tests (6 need a real Redis and are skipped by default), 66 frontend tests, and 11 new unit tests.
+- A table of every route and every kind of caller, `docs/test-matrix.md` (23 endpoints, 0 `GAP` cells), a GitHub Actions workflow with three jobs, and six decision records.
+
+**Why it was needed**
+The curl checks in earlier phases proved things once. Nothing proved they still held after the next change. Now a wrong ownership check, a missing guard or a lost index fails a test in under two minutes.
+
+**How it works**
+The integration tests send real HTTP requests to the real Express app, against a real MongoDB engine that lives in memory for one test run, so unique indexes, text search, `populate` and cascade hooks behave as in production. Only the edges are fake: the Turnstile check, Redis (a map in memory, or a real local one in the optional tests), and the network.
+
+**The design questions, answered**
+
+(Numbers come from the reports named in `docs/metrics.md`; one machine.)
+1. *The pyramid, and why API integration tests lead here.* Many unit tests of pure logic (257), a solid layer through HTTP against a real database (329), a few component tests (66), and no end-to-end browser tests. This app is thin glue between HTTP and a database. The rules that matter (who may edit a job, which fields a client may set, a double click becoming a 409) are decided by the middleware order, the allowlists and the indexes, and only a request through the whole stack proves them. What this layer does not catch: a real browser, the real Cloudflare service, load and timing, a replica set, and a mismatch between the frontend and the API, because the frontend tests mock the API module.
+2. *Behavior against implementation.* `POST /api/jobs › the job is posted by the caller, whatever postedBy the body names` says what must be true: it posts a body naming someone else and reads the stored owner. A test saying "`setOnCreate` was called" would pass while the bug lived. The proof of the difference: when I turned the auth router into a factory and removed the module-level limiters, not one API test had to change, because they only use HTTP; and when I broke the allowlist by hand, the behavior tests failed (7 of them) with names that read like sentences.
+3. *A real in-memory engine against mocking Mongoose.* A mock would test the mock. These checks needed the real engine: the duplicate application becoming a 409 through the unique index (and two requests at the same moment, one 201 and one 409), the text index ranking a title match above a skills match above a description match, `populate` returning only the public contractor fields, and the cascade hooks. When I removed the unique index by hand, 3 tests failed. The costs: a 605 MB first download (65 MB on disk), and about 90 s for the whole backend suite here.
+4. *What dependency injection changed.* `app.js` used to build the app at import time from singletons for the limiters, Redis and the Turnstile check, so a test could not pass small limits or a fake verifier without environment variables or test-only flags. `createApp({ limiters, verifyTurnstile })` takes them, `server.js` is the only place that builds the real ones, and the cache goes through a facade with `initCache()` because the model hooks need it too. The behavior did not change: a 24-step smoke test printed the same transcript before and after, with and without Redis.
+5. *A flakiness mechanism I guarded against (it really happened).* In the first run with two integration files, 3 tests failed that passed alone: the files ran at the same moment and each cleared the shared `rozgar_test` database under the other. I set `fileParallelism: false` (Vitest ignores it inside a project, so it is at the top level) and the failures were gone. Two more mechanisms bit while writing: two applications created in the same millisecond tie on `createdAt` and that list has no tiebreaker (one failure in the first five full runs; the test now sets a time), and a frontend debounce test failed when the fake clock was also allowed to run in real time.
+6. *What coverage does and does not tell.* Backend coverage is 94.68% of lines by default, 96.48% with the Redis tests on. It told me true things: `server.js` is at 0% (no test starts the real server) and the Redis-backed limiter store only runs with a real Redis. It could not tell me what `models/Contractor.js` shows: its lines are 100% covered, yet when I deleted its cache hook only one test failed. The number also moved with line endings (94.68% in my working copy, 94.30% in a fresh Windows clone) with no change to the tests. So there is no gate: a threshold would reward tests that run lines without checking anything.
+7. *The deliberate breakage.* Five important checks, broken by hand one at a time, each restored with `git checkout`: the job ownership check (1 test failed), a login-only route made public (7), `postedBy` accepted from the body (7), the unique index on applications (3), and the cache version bump in one model hook (1). 5 of 5 were caught, so no test had to be added after the check. Two of them were caught by a single test, which is thin.
+8. *Why Vitest, and what would change the answer.* Both packages are native ES modules. I read the Jest documentation (30.5) on 2026-11-16: ES module support is still called experimental and needs `--experimental-vm-modules`. Vitest works with them directly, shares Vite's configuration on the frontend and has a Jest-compatible API, so the skills transfer. Jest is still the more widely listed tool. The answer would change if Jest's ESM support left experimental status, or on a team that already standardized on Jest.
+9. *What CI catches and misses.* It catches "works on my machine": a file that was never committed, a dependency that is not declared, an environment variable that exists only locally. I ran the closest local match, a fresh clone into an empty directory with `npm ci`, and it passed (backend with coverage, frontend tests and build, Redis tests), so nothing was missing or undeclared. It does not catch design mistakes, performance problems, or anything no test checks. The workflow itself has not run: nothing is pushed, and I could not run GitHub Actions locally.
+
+**Alternatives I considered**
+- Jest, mocked Mongoose, a shared development database, test-only flags in the app, a coverage threshold, pinning actions to commit SHAs, and end-to-end browser tests. Each is in decision records 032 to 037.
+
+**Mistakes and what they taught**
+- `npm install` picked Vitest 5 first, and it refused to install in the frontend because Vitest 5 needs Vite 6 and the frontend is on Vite 5. I pinned both packages to Vitest 3.2 and did not touch the build tool.
+- Several of my own expectations were wrong, and the code was right. Registering with `{ title: { $ne: null } }` returns 400 (validation wants text), not "the operator is dropped"; Express 5 reads `location[$ne]` as one odd parameter name and ignores it; and the draft-8 `RateLimit` header says `r=4`, with the quota in `RateLimit-Policy` (`q=5`).
+- My check that the matrix test catches a false cell edited `docs/test-matrix.md`, which was not committed yet, so `git checkout` did nothing and I had to revert my own change by hand. I should have checked whether the file was tracked.
+- Testing Library and Vitest's fake timers: every async helper hung until a global `jest` shim made Testing Library notice the fake clock, and `shouldAdvanceTime` made a debounce test flaky.
+- I wrote a `test:coverage` script for the frontend that could not work (its coverage package is not an allowed dependency) and removed it.
+- Some things I could not verify and say so: the CI workflow never ran; the `MONGOMS_DOWNLOAD_DIR` cache path was checked by reading the library's code, not by a clean-machine download.
+- The decision records are written in this last commit, as the brief says, not alongside the code they describe as `CLAUDE.md` asks; the commit message of the code commits says what changed.
+- I used `sed` in a few scratch pipelines on test output (never on source) and appended to a stylesheet in Phase 6 with `printf`; none of that touched source code here.
+
+**Interview question:** Why test an API against a real database engine instead of mocking the database library, and what does it cost?
+**Answer:** The rules that matter (unique indexes, text search, joins, cascades, error codes) live in the database engine, and a mock only reproduces what you told it to, so it passes while the bug lives. The cost is slower tests and an engine to start (here an in-memory one, a one-time 600 MB download and about 90 seconds for the suite), plus the discipline of cleaning state between tests so they cannot disturb each other.
 
 ## Phase 8: Deploy and publish
 

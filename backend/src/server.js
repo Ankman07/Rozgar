@@ -1,9 +1,15 @@
 import mongoose from 'mongoose';
-import app from './app.js';
-import { redis } from './cache/index.js';
+import { createApp } from './app.js';
+import { createCache, parseCacheTtl } from './cache/cache.js';
+import { initCache } from './cache/index.js';
+import { createRedisConnection } from './cache/redisClient.js';
 import { connectDatabase } from './config/db.js';
 import { getTurnstileConfig } from './config/turnstile.js';
+import { createRateLimiters } from './middleware/rateLimiters.js';
+import { verifyTurnstile } from './services/turnstile.js';
 
+// The only place that builds the real collaborators and hands them to createApp (see app.js). Tests call the
+// same functions with fakes.
 // MONGODB_URI, PORT and JWT_SECRET come from .env (loaded by `node --env-file=.env`, see package.json).
 const { MONGODB_URI, PORT = 5000, JWT_SECRET } = process.env;
 
@@ -29,6 +35,12 @@ try {
 
 await connectDatabase(MONGODB_URI);
 console.log('Connected to MongoDB');
+
+// The Redis connection and the cache on top of it. Nothing connects until redis.start() below.
+const redis = createRedisConnection({ url: process.env.REDIS_URL });
+initCache(createCache({ client: redis.client, isReady: redis.isReady, ttlSeconds: parseCacheTtl(process.env.CACHE_TTL_SECONDS) }));
+
+const app = createApp({ limiters: createRateLimiters({ redis }), verifyTurnstile });
 
 // Redis connects in the background: the server does not wait for it, and works without it.
 redis.start();

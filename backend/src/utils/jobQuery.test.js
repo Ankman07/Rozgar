@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { buildJobQuery, MAX_QUERY_LENGTH } from './jobQuery.js';
 import { DEFAULT_LIMIT, MAX_LIMIT, pageEnvelope, parsePagination } from './paginate.js';

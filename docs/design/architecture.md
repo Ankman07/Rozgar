@@ -33,13 +33,17 @@ Every box exists today. The line to Redis is dotted because Redis is optional: t
 
 ```mermaid
 flowchart LR
-  B["Browser<br/>React SPA"] -->|"dev: Vite proxy<br/>prod: CORS"| A["Express API"]
+  B["Browser<br/>React SPA"] -->|"dev: Vite proxy<br/>prod: CORS"| A["Express API<br/>createApp(deps)"]
   A --> M["Mongoose"]
   M --> D[("MongoDB")]
   A -.->|"optional: job-list cache,<br/>rate limit counters"| R[("Redis")]
   B -->|"loads the widget,<br/>receives a token"| T["Cloudflare Turnstile"]
   A -->|"siteverify:<br/>is this token genuine?"| T
+  S["server.js<br/>builds the real<br/>limiters, cache, verifier"] -->|"hands them to"| A
+  X["tests<br/>build fakes and small limits"] -.->|"hand them to the same createApp"| A
 ```
+
+`createApp` is the composition root: it builds the Express app from the collaborators it is given (the rate limiters and the Turnstile check), and `server.js` is the only place that builds the real ones. The cache is wired the same way through `initCache`, because the model hooks need it too. Tests call the same functions with fakes, so they exercise the production wiring ([034](decisions/034-composition-root-and-dependency-injection.md)).
 
 ### Cache flow
 
@@ -256,11 +260,54 @@ Modelling choices (see the decision records for the reasoning and trade-offs):
 | Rate limiting | `express-rate-limit` with a Redis store (shared counters), four policies (all routes, login per IP, failed logins per IP and email, registration), 429 with `Retry-After`; starting values, not measured ([025](decisions/025-rate-limit-policy-and-redis-store.md)) | done (5) |
 | Observability | `X-Cache: HIT / MISS / BYPASS` on the cached endpoint, throttled warnings, one start-up line saying whether caching is on | done (5) |
 | Bot protection | Cloudflare Turnstile on register and login: the token is verified with Cloudflare by the API (3 s timeout, fail closed), bound to the form by `action`, the hostname is checked with a real secret, and the token is removed from the body. Order: general limit, parse, validate, limiters, Turnstile, handler. No off switch; Cloudflare's test keys in development. Rate limits, bcrypt cost and validation answer different questions, see the table in the README ([027](decisions/027-turnstile-verified-on-the-server.md) to [031](decisions/031-single-use-token-and-widget-reset.md)) | done (6) |
-| Testing | Automated API and unit tests, run in CI | 7 |
+| Testing | Vitest: unit tests, API integration tests against an in-memory MongoDB, a few Redis tests, component tests; run in CI. See "Testing strategy" below ([032](decisions/032-vitest-and-supertest.md) to [037](decisions/037-ci-pipeline-design.md)) | done (7) |
 | Configuration | Environment variables (`MONGODB_URI`, `PORT`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `CORS_ORIGIN`, `REDIS_URL`, `CACHE_TTL_SECONDS`, `TRUST_PROXY`, the `RATE_LIMIT_*` set, `TURNSTILE_SECRET_KEY`, `TURNSTILE_ALLOWED_HOSTNAMES`, `TURNSTILE_TIMEOUT_MS`, `TURNSTILE_VERIFY_URL` (development only), `MONGOOSE_AUTO_INDEX`, `VITE_API_URL`, `VITE_TURNSTILE_SITE_KEY`) | done |
 | Deployment | Hosted frontend, API and database | 8 |
 
-Testing today: unit tests (no database) cover the destructive-script guard, the benchmark safety rules, the validation rules (bodies and query strings), the job normalization and pay rules, `pickWritable`, the job query builder, pagination, token verification, password hashing, the cache and rate limit code, the Turnstile settings, verification service (with a fake `fetch`) and middleware. The endpoints, the authorization rules and the search were checked by hand with curl and in the browser, and have no automated tests.
+### Testing strategy
+
+Most of the effort goes where the damage would be: broken access control (someone editing another contractor's job), mass assignment, duplicate or orphaned records, wrong pagination, and data leaking through `populate`. The shape is a pyramid with no end-to-end layer.
+
+```mermaid
+flowchart TB
+  subgraph pyramid["Test pyramid (backend 600 tests, frontend 66)"]
+    direction TB
+    E["End-to-end browser tests<br/>none in this phase"]
+    C["Component tests: 66<br/>Login, Signup, widget, route guard, auth state, job search"]
+    I["API integration tests: 329 + 14 Redis<br/>HTTP contract through Supertest, real MongoDB in memory"]
+    U["Unit tests: 257<br/>pure logic and code that takes fakes"]
+    E --- C --- I --- U
+  end
+  classDef none stroke-dasharray: 5 5,fill:#f6f6f6,color:#555;
+  class E none;
+```
+
+| Layer | What it covers | What it does not catch |
+| --- | --- | --- |
+| Unit (`src/**/*.test.js`) | validation rules, the job query builder, pagination, token handling, the guards, the cache and key code, the Turnstile service with a fake `fetch`, `createApp` and the cache facade | how the pieces behave together |
+| API integration (`tests/api/`) | every route against a real MongoDB: the table of who may call what, identity from the token, mass assignment, sensitive fields, jobs, applications and cascades, search and the 120-job pagination walk, the cache on a fake Redis (every kind of invalidation, a failing and a hanging client), the rate limits, the captcha result mapping | a real browser, real Cloudflare, timing and load, a replica set |
+| Redis (`tests/redis/`) | real `HIT` and `MISS`, the version counter, a connection dropped mid-test, a rate limit counter shared by two instances; skipped unless `TEST_REDIS_URL` is a local address | anything beyond those few behaviors |
+| Component (`frontend/src/**/*.test.jsx`) | route guards, auth state (including a throwing `localStorage`), login and signup error handling, the captcha widget lifecycle under StrictMode, the debounce and the stale-response guard in the search | real network calls, layout, other browsers |
+
+Why the API integration layer carries the most weight here: this app is thin glue between HTTP and a database, so the rules that matter are decided by the middleware order, the allowlists and the indexes, and only a request through the real stack against a real database engine proves them. Unit tests prove a function; these prove the contract a client relies on.
+
+The checks that keep the suite honest: `tests/api/authorization.test.js` fails if a route exists that is not in the route table, `docs/test-matrix.md` is checked against the routers and the test names by a test, and five important checks were broken by hand to see the tests fail (5 of 5 did). Coverage (backend 94.68% of lines by default) is reported, not gated ([036](decisions/036-coverage-reported-not-gated.md)); the numbers and the run times are in `docs/metrics.md`.
+
+### CI
+
+```mermaid
+flowchart LR
+  P["push or pull request<br/>to main"] --> W["ci.yml<br/>read-only token, no secrets,<br/>older run cancelled"]
+  W --> J1["backend<br/>npm ci, test:coverage"]
+  W --> J2["frontend<br/>npm ci, test, build"]
+  W --> J3["backend-redis<br/>npm ci, Redis tests<br/>(redis:7 service)"]
+  J1 --> A1[("coverage report<br/>artifact + job summary")]
+  C1[("cache: npm downloads,<br/>MongoDB test binary")] -.-> J1
+  C1 -.-> J2
+  C1 -.-> J3
+```
+
+CI runs the same commands a developer runs, in a clean environment; its value is catching "works on my machine". It has not run yet because nothing has been pushed; what was checked locally is in [037](decisions/037-ci-pipeline-design.md).
 
 ## 7. Known gaps and risks
 
@@ -295,6 +342,14 @@ Testing today: unit tests (no database) cover the destructive-script guard, the 
 - **Index write cost is unmeasured,** and the index set was tuned on one machine with synthetic data (200 contractors, 100,000 jobs, 30 cities, 60 skills). Real data skews differently.
 - **Cache staleness:** a cached list is normally replaced at once when a job changes. But if Redis is unreachable at the moment of the write, the version is not bumped and the cached list stays until its TTL ends: up to about a minute (plus 10% jitter) out of date. Acceptable for a job list; not acceptable for anything where staleness has a cost, which is why the owner's list, single jobs and the user lookup are not cached.
 - **Only one endpoint is cached,** and only the public list. Other reads (a contractor's public list, single jobs) go to MongoDB every time.
+- **No end-to-end browser tests:** nothing drives the real frontend against the real API. The frontend tests mock the API module, and the API tests never render a page, so a mismatch between them (a renamed field, for example) is caught only by hand.
+- **No load tests in CI:** the benchmark exists (`backend/benchmarks/`) but is run by hand, and its numbers come from one machine.
+- **CI cannot verify the real Cloudflare service:** the tests use a fake verifier, and the `action` and `hostname` checks have only run against a fake `fetch`. The workflow has also never run on GitHub (nothing is pushed), so the runner, the Redis service container and the cache steps are unproven.
+- **The Redis job covers only a few behaviors:** a real `HIT` and `MISS`, the version counter, a dropped connection and a shared counter. Eviction under memory pressure, a restarted Redis and reconnection timing are not tested.
+- **The test suite runs against one MongoDB version (7.0.45) and no replica set,** so anything that differs on another version, or needs transactions, is not seen.
+- **Tests that are known to be missing** are listed in "Known untested behavior" in [docs/test-matrix.md](../test-matrix.md). The matrix has no `GAP` cells, but 19 of the 23 routes get their 429 test only through the one shared rate limit middleware.
+- **`server.js` is not covered by any test** (0% in the coverage report): the start-up wiring and the shutdown are checked by a smoke test run by hand.
+- **No frontend coverage report,** and the backend number depends on how lines are counted (it moved by 0.4 points with line endings).
 - **Single region, single database node.**
 
 ## 8. Scaling path

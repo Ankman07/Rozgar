@@ -1,0 +1,146 @@
+import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import JobSearch from './index';
+
+// The API module is replaced by a fake whose answers the test controls one at a time. Like a real fetch, a request
+// whose AbortSignal has fired fails with an AbortError, whatever the server would have said.
+const api = vi.hoisted(() => ({ requests: [] }));
+vi.mock('../../services/api', () => ({
+  jobs: {
+    search: (params, { signal } = {}) =>
+      new Promise((resolve, reject) => {
+        const request = { params, signal, resolve: null, reject: null };
+        request.resolve = (data) => (signal?.aborted ? reject(Object.assign(new Error('aborted'), { name: 'AbortError' })) : resolve(data));
+        request.reject = reject;
+        signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+        api.requests.push(request);
+      }),
+  },
+}));
+
+const page = (...titles) => ({
+  data: titles.map((title, i) => ({ _id: `${title}-${i}`, title, description: `${title} description`, location: 'Pune', skills: [], postedBy: { companyName: 'Acme' } })),
+  page: 1,
+  limit: 20,
+  total: titles.length,
+  totalPages: 1,
+});
+
+const setup = () => {
+  // delay: null makes user-event act at once, without waiting on any timer between keystrokes. With fake timers
+  // that is what keeps typing from moving the clock: the debounce can only fire when this test advances it.
+  const user = userEvent.setup({ delay: null });
+  render(
+    <MemoryRouter initialEntries={['/jobs']}>
+      <JobSearch />
+    </MemoryRouter>
+  );
+  return user;
+};
+
+beforeEach(() => {
+  api.requests.length = 0;
+  // The clock is moved ONLY by hand (settle below, and user-event's own zero-delay steps). If it also ran in real
+  // time, a slow machine could let typing "take" more than 300 ms of fake time and fire the debounce early: a flaky test.
+  vi.useFakeTimers();
+});
+afterEach(() => vi.useRealTimers());
+
+const settle = (ms) => act(async () => vi.advanceTimersByTime(ms));
+
+describe('JobSearch', () => {
+  it('loads the first page when it opens, and shows the results', async () => {
+    setup();
+    expect(api.requests).toHaveLength(1);
+    expect(screen.getByText('Searching...')).toBeInTheDocument();
+
+    await act(async () => api.requests[0].resolve(page('Welder', 'Mason')));
+    expect(screen.getByText('Welder')).toBeInTheDocument();
+    expect(screen.getByText('2 jobs found')).toBeInTheDocument();
+  });
+
+  it('typing quickly sends ONE request after the debounce, not one per letter', async () => {
+    const user = setup();
+    await act(async () => api.requests[0].resolve(page()));
+    const before = api.requests.length;
+
+    await user.type(screen.getByLabelText('Search:'), 'welder'); // six keystrokes in a row
+    expect(api.requests.length).toBe(before); // nothing sent yet: still waiting for typing to stop
+
+    await settle(299);
+    expect(api.requests.length).toBe(before); // 299 ms: not yet
+
+    await settle(2);
+    expect(api.requests.length).toBe(before + 1); // 300 ms after the last key: one request
+    expect(api.requests.at(-1).params.q).toBe('welder');
+  });
+
+  it('a slow earlier answer never overwrites a newer one', async () => {
+    const user = setup();
+    const [first] = api.requests; // the first search, for everything; it is slow and stays unanswered
+
+    await user.type(screen.getByLabelText('Search:'), 'cook');
+    await settle(301); // a new search starts, because the URL changed
+    expect(api.requests).toHaveLength(2);
+    const second = api.requests[1];
+
+    // The first request was cancelled the moment the second one began.
+    expect(first.signal.aborted).toBe(true);
+    expect(second.signal.aborted).toBe(false);
+
+    // The newer answer arrives first, then the old one arrives late. The old one must change nothing.
+    await act(async () => second.resolve(page('Cook for canteen')));
+    await act(async () => first.resolve(page('OLD RESULT 1', 'OLD RESULT 2', 'OLD RESULT 3')));
+
+    expect(screen.getByText('Cook for canteen')).toBeInTheDocument();
+    expect(screen.queryByText('OLD RESULT 1')).not.toBeInTheDocument();
+    expect(screen.getByText('1 job found')).toBeInTheDocument();
+  });
+
+  it('a cancelled request is not shown as an error', async () => {
+    const user = setup();
+    await user.type(screen.getByLabelText('Search:'), 'a');
+    await settle(301);
+    await act(async () => api.requests[1].resolve(page('Answer')));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('shows validation messages from the API in plain words', async () => {
+    setup();
+    await act(async () => api.requests[0].reject(Object.assign(new Error('Validation failed'), { status: 400, details: [{ field: 'minPay', message: 'minPay needs a period' }] })));
+    expect(screen.getByRole('alert')).toHaveTextContent('minPay needs a period');
+  });
+
+  it('a 429 shows a calm message, waits, and does NOT search again by itself', async () => {
+    setup();
+    await act(async () => api.requests[0].reject(Object.assign(new Error('Too many requests'), { status: 429, retryAfter: 10 })));
+
+    expect(screen.getByRole('status')).toHaveTextContent('You are searching a little fast');
+    expect(screen.getByRole('status')).toHaveTextContent('10 seconds');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeDisabled();
+
+    await settle(30_000); // far longer than the wait
+    expect(api.requests).toHaveLength(1); // no retry loop
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
+  });
+
+  it('Try again after a 429 searches once more', async () => {
+    const user = setup();
+    await act(async () => api.requests[0].reject(Object.assign(new Error('Too many requests'), { status: 429, retryAfter: 2 })));
+    await settle(3_000);
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(api.requests).toHaveLength(2);
+    await act(async () => api.requests[1].resolve(page('Back again')));
+    expect(screen.getByText('Back again')).toBeInTheDocument();
+  });
+
+  it('says so when nothing matches, and does not look like an error', async () => {
+    setup();
+    await act(async () => api.requests[0].resolve(page()));
+    expect(screen.getByText('No jobs match your search.')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});

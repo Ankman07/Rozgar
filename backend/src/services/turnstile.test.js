@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { createVerifyTurnstile, MAX_TOKEN_LENGTH } from './turnstile.js';
 

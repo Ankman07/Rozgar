@@ -2,6 +2,11 @@
 
 A MERN app where laborers look for work and contractors post jobs.
 
+<!-- Build status: replace <OWNER>/<REPO> with this repository's GitHub path, then remove the comment markers.
+     Do this after the first push, once the workflow has run at least once (see "CI" below).
+[![CI](https://github.com/<OWNER>/<REPO>/actions/workflows/ci.yml/badge.svg)](https://github.com/<OWNER>/<REPO>/actions/workflows/ci.yml)
+-->
+
 <!-- TODO: add a screenshot or GIF of the app here -->
 ![Rozgar demo](docs/demo.gif)
 
@@ -91,6 +96,28 @@ npm run dev
 
 - Frontend: http://localhost:5173 (Vite's default port)
 - API: http://localhost:5000, health check at http://localhost:5000/api/health
+
+## Tests and CI
+
+```bash
+cd backend && npm test               # unit tests and API integration tests (in-memory MongoDB)
+cd backend && npm run test:coverage  # the same, with a coverage report in backend/coverage/
+cd frontend && npm test              # component tests (Vitest, Testing Library, jsdom)
+```
+
+There are 600 backend tests (257 unit, 329 API integration, 14 Redis) and 66 frontend tests, run with Vitest. The backend integration tests start a real MongoDB in memory (`mongodb-memory-server`), so no database needs to be running and your own databases are never touched: the tests ignore `MONGODB_URI` and `REDIS_URL`. **The first run downloads the MongoDB binary (about 600 MB on Windows) once** and keeps it for later runs. Six tests need a real Redis; they are skipped unless you opt in with a local Redis (see `backend/README.md`). `docs/test-matrix.md` lists, for every endpoint, which test covers which outcome. Coverage is reported, not enforced: no build fails on a low number (decision 036), and the numbers are in `docs/metrics.md`.
+
+### CI
+
+`.github/workflows/ci.yml` runs on every push to `main` and every pull request into `main`, with read-only permissions and no secrets. It has three jobs, all on Node 20 with `npm ci`:
+
+| Job | What it runs |
+| --- | --- |
+| `backend` | `npm run test:coverage` (unit tests and API integration tests against an in-memory MongoDB). The coverage report is uploaded as an artifact and the totals are written to the job summary. |
+| `frontend` | `npm test` and `npm run build` |
+| `backend-redis` | the Redis tests (`npx vitest run tests/redis`) against a `redis:7` service container |
+
+A newer push cancels the run for the older one. npm downloads and the MongoDB test binary are cached. CI has not run yet, because nothing has been pushed: after the first push, check that the three jobs pass, then enable the build badge at the top of this file.
 
 ## API reference
 
@@ -267,7 +294,7 @@ docs/                    Screenshots and demo media
 | [x] | 4. Search, filter and pagination |
 | [x] | 5. Redis caching and rate limiting |
 | [x] | 6. Cloudflare Turnstile on signup and login |
-| [ ] | 7. Automated tests and CI |
+| [x] | 7. Automated tests and CI |
 | [ ] | 8. Deploy and publish |
 
 ## What I learned / known limitations

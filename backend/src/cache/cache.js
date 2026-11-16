@@ -1,8 +1,9 @@
+import { DEFAULT_KEY_PREFIX } from './keys.js';
 import { createThrottledWarn } from './throttledWarn.js';
 
 // The key that holds the cache "version". Every cached list key contains the current version, so changing
 // the number makes all older entries unreachable at once (they then expire on their own by TTL).
-export const VERSION_KEY = 'rozgar:jobs:version';
+export const VERSION_KEY = `${DEFAULT_KEY_PREFIX}:version`; // rozgar:jobs:version
 
 export const parseCacheTtl = (value) => {
   if (value === undefined || value === '') return 60;
@@ -41,6 +42,7 @@ const withTimeout = (work, ms) =>
 // client needs: get(key), set(key, value, options), incr(key). isReady() says whether Redis is usable now.
 export const createCache = ({
   client,
+  prefix = DEFAULT_KEY_PREFIX, // only the Redis tests change this (see keys.js)
   isReady = () => true,
   ttlSeconds = 60,
   timeoutMs = 100,
@@ -49,6 +51,7 @@ export const createCache = ({
   log = console,
   warn = createThrottledWarn((message) => log.warn(message)),
 } = {}) => {
+  const versionKey = `${prefix}:version`;
   const enabled = Boolean(client);
   const usable = () => enabled && isReady();
 
@@ -75,6 +78,7 @@ export const createCache = ({
 
   return {
     enabled,
+    prefix, // the namespace of every key this cache writes
     ready: usable,
 
     // The stored text, or null if there is none or Redis cannot be reached.
@@ -92,7 +96,7 @@ export const createCache = ({
 
     // The current version number (0 if never bumped), or null if Redis cannot be reached.
     async getVersion() {
-      const result = await attempt('version read', () => client.get(VERSION_KEY));
+      const result = await attempt('version read', () => client.get(versionKey));
       if (!result.ok) return null;
       const version = Number.parseInt(result.value ?? '0', 10);
       return Number.isNaN(version) ? 0 : version;
@@ -101,7 +105,7 @@ export const createCache = ({
     // Makes every cached list unreachable by moving to the next version. Returns the new version, or null
     // if Redis cannot be reached (then the cache just expires by TTL: stale for at most one TTL).
     async incrVersion() {
-      const result = await attempt('version bump', () => client.incr(VERSION_KEY));
+      const result = await attempt('version bump', () => client.incr(versionKey));
       return result.ok ? Number(result.value) : null;
     },
 

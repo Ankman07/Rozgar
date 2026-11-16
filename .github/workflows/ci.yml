@@ -1,0 +1,125 @@
+name: CI
+
+# Runs the same commands a developer runs, in a clean environment, on every push to main and on every pull request
+# into main. It needs no secrets: the tests use an in-memory MongoDB and fakes, and Cloudflare's published test keys.
+# It deliberately has no "target" variant of the pull request trigger: that variant runs with a token and secrets
+# against code that came from a fork.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# The least the jobs need: read the repository. Nothing here writes to it.
+permissions:
+  contents: read
+
+# A new push to the same branch or pull request cancels the run that is still going for the old one.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend tests and coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      # Where the in-memory MongoDB test binary is kept, so the next run can restore it instead of downloading it.
+      MONGOMS_DOWNLOAD_DIR: ${{ github.workspace }}/.mongodb-binaries
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm # caches npm's download cache, keyed on the lock file
+          cache-dependency-path: backend/package-lock.json
+
+      # npm ci installs exactly what package-lock.json says, and fails if it and package.json disagree.
+      - run: npm ci
+
+      # The key contains a hash of the file that pins the MongoDB version, so changing the version makes a new cache.
+      - uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.mongodb-binaries
+          key: mongodb-binary-${{ runner.os }}-${{ hashFiles('backend/tests/setup/globalSetup.js') }}
+
+      - name: Run the tests with coverage
+        run: npm run test:coverage
+
+      - name: Put the coverage numbers in the job summary
+        if: always()
+        run: node ../.github/scripts/coverage-summary.mjs coverage/coverage-summary.json >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backend-coverage
+          path: backend/coverage
+          if-no-files-found: warn
+          retention-days: 14
+
+  frontend:
+    name: Frontend tests and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  backend-redis:
+    name: Backend tests that need a real Redis
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      MONGOMS_DOWNLOAD_DIR: ${{ github.workspace }}/.mongodb-binaries
+      # The Redis tests run only when this is set, and refuse anything that is not a local address.
+      TEST_REDIS_URL: redis://localhost:6379
+    services:
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        # Do not start the steps until Redis answers PING.
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - run: npm ci
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.mongodb-binaries
+          key: mongodb-binary-${{ runner.os }}-${{ hashFiles('backend/tests/setup/globalSetup.js') }}
+
+      # Only the Redis tests; the rest of the suite runs in the backend job.
+      - run: npx vitest run tests/redis
