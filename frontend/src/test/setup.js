@@ -2,6 +2,11 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
 
+// Testing Library only notices fake timers when a global called `jest` exists (it was written for Jest). Without
+// this, any async helper (userEvent, findBy, waitFor) waits on a timer that the fake clock never fires, and the
+// test hangs. This is the one method Testing Library calls, wired to Vitest's clock.
+globalThis.jest = { advanceTimersByTime: (ms) => vi.advanceTimersByTime(ms) };
+
 // Unmount whatever a test rendered, and forget anything it stored, so no test sees another test's page.
 afterEach(() => {
   cleanup();
