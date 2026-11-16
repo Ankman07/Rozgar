@@ -1,0 +1,51 @@
+# Render Blueprint: the API service, described as code. No secret value is written here, and none must be:
+# every secret is declared with `sync: false`, which means "Render asks you for it in the dashboard when the
+# Blueprint is first created, and it is never stored in this file".
+#
+# What this gives: a reviewable, repeatable definition of the service (rebuild it from scratch from this file
+# and docs/deployment.md). What it does NOT do: it does not create the database (MongoDB Atlas), the Redis
+# (Upstash), the frontend (Vercel) or the Turnstile widget, and it does not hold any value you have to keep secret.
+#
+# Facts checked against Render's documentation on 2026-11-16 (see docs/deployment.md for the list): autoDeployTrigger
+# accepts checksPass; healthCheckPath is for web services; rootDir is for monorepos; sync: false values are asked
+# for only when the Blueprint is first created (new variables added later must be added by hand in the dashboard).
+services:
+  - type: web
+    name: rozgar-api
+    runtime: node
+    plan: free # free web services sleep after 15 minutes without traffic and take about a minute to wake up
+    # region: choose the one closest to your Atlas cluster and Upstash database, and keep all three together.
+    rootDir: backend
+    # --omit=dev: the tests and the benchmark tools (Vitest, MongoDB memory server, autocannon) are not needed to run the API.
+    buildCommand: npm ci --omit=dev
+    startCommand: npm run start:prod
+    # GET /api/health answers "is the process up?" and never touches the database, so a database blip does not
+    # make Render restart a healthy process. (/api/ready is the readiness check; see decision 041.)
+    healthCheckPath: /api/health
+    # Deploy only when the GitHub checks (the CI workflow) pass.
+    autoDeployTrigger: checksPass
+    envVars:
+      # --- not secret: set here -------------------------------------------------------------------------------
+      - key: NODE_VERSION
+        value: "22" # a major version with an upper bound; the tests run on 22. Without it Render picks its own default.
+      - key: NODE_ENV
+        value: production
+      - key: JWT_EXPIRES_IN
+        value: 1h
+      - key: CACHE_TTL_SECONDS
+        value: "60"
+      - key: TRUST_PROXY
+        value: "1" # a first guess (one proxy in front of the API). It is checked from outside after deploying: see docs/deployment.md.
+      # --- set in the Render dashboard (sync: false: no value in this file) -----------------------------------------
+      - key: MONGODB_URI # secret: contains the database password
+        sync: false
+      - key: JWT_SECRET # secret: signs every login token
+        sync: false
+      - key: REDIS_URL # secret: contains the Redis password. Optional: without it there is no cache.
+        sync: false
+      - key: TURNSTILE_SECRET_KEY # secret: the secret key of the production Turnstile widget
+        sync: false
+      - key: CORS_ORIGIN # not secret, but not known until the frontend exists: the exact https origin of the frontend
+        sync: false
+      - key: TURNSTILE_ALLOWED_HOSTNAMES # not secret, not known yet: the hostname of the frontend
+        sync: false
