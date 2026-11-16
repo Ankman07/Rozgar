@@ -1,4 +1,4 @@
-import { test, before } from 'node:test';
+import { test, beforeAll } from 'vitest';
 import assert from 'node:assert/strict';
 import jwt from 'jsonwebtoken';
 import { hashPassword, verifyPassword } from './passwords.js';
@@ -6,7 +6,7 @@ import { signToken, verifyToken } from './tokens.js';
 
 // A throwaway secret for the tests only.
 const SECRET = 'test-secret-that-is-at-least-32-characters-long';
-before(() => {
+beforeAll(() => {
   process.env.JWT_SECRET = SECRET;
 });
 

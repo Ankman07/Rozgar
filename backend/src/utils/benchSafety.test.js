@@ -1,4 +1,4 @@
-import { test, beforeEach, afterEach } from 'node:test';
+import { test, beforeEach, afterEach } from 'vitest';
 import assert from 'node:assert/strict';
 import { assertBenchDatabase, assertEmpty, assertSeedAllowed, BENCH_DATABASE, databaseName, parseSeedCount } from './benchSafety.js';
 

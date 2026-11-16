@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { jobSearchSchema } from '../src/validation/querySchemas.js';
 import { jobsListKey } from '../src/cache/keys.js';

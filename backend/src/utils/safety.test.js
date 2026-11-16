@@ -1,4 +1,4 @@
-import { test, beforeEach, afterEach } from 'node:test';
+import { test, beforeEach, afterEach } from 'vitest';
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { assertLocalHost, assertLocalRedisUrl, assertLocalUrl, assertSafeToRun, isMainModule } from './safety.js';
