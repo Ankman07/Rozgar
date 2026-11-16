@@ -1,14 +1,24 @@
 # Rozgar
 
-A MERN app where laborers look for work and contractors post jobs.
+A MERN app where laborers look for work and contractors post jobs. Contractors post jobs and review applicants; laborers search the public job list and apply once per job. It is a learning and portfolio project: the point is the engineering around a small app (authentication, search with indexes, caching, rate limiting, a captcha, tests and CI, and deployment), with each decision written down.
+
+## Live demo
+
+**Not deployed yet.** The link goes here after the deployment: `<FRONTEND_URL>`.
+
+> This is a portfolio demo on free hosting. The first load after a quiet period can take up to a minute while the server wakes up. **Do not enter real identity numbers or personal data.** Data may be deleted at any time, and the database has no backups.
+>
+> Demo accounts: `<DEMO ACCOUNT NOTE: the accounts are created by hand through the site; their passwords are not published here>`
 
 <!-- Build status: replace <OWNER>/<REPO> with this repository's GitHub path, then remove the comment markers.
      Do this after the first push, once the workflow has run at least once (see "CI" below).
 [![CI](https://github.com/<OWNER>/<REPO>/actions/workflows/ci.yml/badge.svg)](https://github.com/<OWNER>/<REPO>/actions/workflows/ci.yml)
 -->
 
-<!-- TODO: add a screenshot or GIF of the app here -->
+<!-- Screenshots and the demo GIF go here once they exist (Part B of the deployment): save the GIF as docs/demo.gif, then replace this comment with:
 ![Rozgar demo](docs/demo.gif)
+-->
+_Screenshot or GIF: to be added after the deployment._
 
 ## What it does
 
@@ -37,6 +47,10 @@ A MERN app where laborers look for work and contractors post jobs.
 | Auth | jsonwebtoken, bcryptjs | Signed login tokens, password hashing |
 | Validation and headers | zod, helmet | Request body validation, security headers |
 | Cache and rate limits | Redis 7 (`redis`), express-rate-limit, rate-limit-redis | Job-list cache, shared request counters |
+| Captcha | Cloudflare Turnstile | Checked by the API on registration and login |
+| Tests | Vitest, Supertest, mongodb-memory-server, Testing Library | Unit, API integration (real MongoDB in memory), component tests |
+| CI | GitHub Actions | The same commands as a developer, in a clean environment |
+| Hosting (planned, not deployed yet) | Vercel (frontend), Render (API), MongoDB Atlas, Upstash Redis | A split deployment on free tiers: see [docs/deployment.md](docs/deployment.md) |
 
 ## Architecture
 
@@ -54,6 +68,32 @@ flowchart LR
 - **Mongoose:** defines the User, Laborer, Contractor, Job and Application schemas and validates data before it is saved.
 - **MongoDB:** stores the documents.
 - **Redis (optional):** keeps recent job-list answers for 60 seconds and shares the rate limit counters between API instances. If Redis is missing or stops, the API keeps working from MongoDB, only slower.
+
+The planned production layout (not deployed yet) splits the pieces across hosts, so the browser calls the API on another origin and CORS is on:
+
+```mermaid
+flowchart LR
+  B[Browser] -->|static files| V[Vercel<br/>frontend]
+  B -->|API calls, CORS: one exact origin| R[Render<br/>API]
+  R --> A[(MongoDB Atlas)]
+  R -.->|optional| U[(Upstash Redis)]
+  B -->|widget| T[Cloudflare Turnstile]
+  R -->|siteverify| T
+```
+
+The full deployment diagram, the environment variables and the known gaps are in [docs/design/architecture.md](docs/design/architecture.md) and [docs/deployment.md](docs/deployment.md).
+
+## Key engineering decisions
+
+Each one has a short record of the alternatives that were considered and what the choice costs, in [docs/design/decisions/](docs/design/decisions/).
+
+- **Authentication and access control:** JWT in a bearer header with the user loaded on every request, bcrypt, an allowlist of writable fields, role and ownership checks ([008](docs/design/decisions/008-separate-user-collection.md) to [014](docs/design/decisions/014-zod-validation-at-the-boundary.md)).
+- **Search and indexes:** a text index for keywords, exact matches on normalized fields, compound indexes chosen from `explain()` output, offset pagination with an `_id` tiebreaker ([015](docs/design/decisions/015-queryable-job-schema.md) to [019](docs/design/decisions/019-paginated-response-envelope.md)).
+- **Caching:** cache-aside for the public job list, invalidated by bumping a version number, failing open when Redis is down ([021](docs/design/decisions/021-cache-aside-for-public-job-list.md) to [024](docs/design/decisions/024-single-flight-and-ttl-jitter.md)).
+- **Rate limiting:** four policies on a Redis-backed store; starting values, not measurements ([025](docs/design/decisions/025-rate-limit-policy-and-redis-store.md)).
+- **Captcha:** Cloudflare Turnstile, verified on the server, failing closed ([027](docs/design/decisions/027-turnstile-verified-on-the-server.md) to [031](docs/design/decisions/031-single-use-token-and-widget-reset.md)).
+- **Tests:** a real MongoDB in memory, a composition root so tests build the app with fakes, no coverage gate ([032](docs/design/decisions/032-vitest-and-supertest.md) to [037](docs/design/decisions/037-ci-pipeline-design.md)).
+- **Deployment:** a split free-tier layout, exact-origin CORS, a production configuration that refuses to start when unsafe, liveness and readiness endpoints, a report-only CSP first ([038](docs/design/decisions/038-hosting-split-vercel-render-atlas-upstash.md) to [045](docs/design/decisions/045-demo-data-through-the-app-with-a-demo-notice.md)).
 
 ## Run it locally
 
@@ -119,9 +159,15 @@ There are 600 backend tests (257 unit, 329 API integration, 14 Redis) and 66 fro
 
 A newer push cancels the run for the older one. npm downloads and the MongoDB test binary are cached. CI has not run yet, because nothing has been pushed: after the first push, check that the three jobs pass, then enable the build badge at the top of this file.
 
+## Deployment
+
+The planned layout is Vercel (static frontend), Render (API), MongoDB Atlas and Upstash Redis, all on free tiers. **Nothing is deployed yet.** What is ready: a production configuration that refuses to start when a setting is unsafe, `GET /api/health` and `GET /api/ready`, graceful shutdown, one JSON log line per request with no private data, a Vercel configuration with a report-only Content Security Policy, a Render Blueprint (`render.yaml`) with no secret values, a smoke test (`node scripts/smokeTest.js <API_URL> <FRONTEND_ORIGIN>`, GET and OPTIONS only), and a step-by-step runbook with the environment variable table, rollback and the free-tier limits: **[docs/deployment.md](docs/deployment.md)**. Before the repository is made public, work through [docs/before-going-public.md](docs/before-going-public.md).
+
+The demo will run on free tiers: the API sleeps after 15 idle minutes and takes about a minute to wake (Render's documentation), the database has no backups unless you turn them on, and Upstash's free quota is 500,000 commands a month; if it runs out, caching and rate limiting stop silently while the API keeps working.
+
 ## API reference
 
-`GET /api/health` returns `{"status":"ok"}`.
+`GET /api/health` returns `{"status":"ok"}` (is the process up? it never looks at the database). `GET /api/ready` returns `{"status":"ready"}` when the database is connected and `503 {"status":"not_ready"}` when it is not (Redis is not part of it: the cache is optional). Both are answered before the rate limiter, so a platform probing them every few seconds uses up nothing. Every response has an `X-Request-Id` header.
 
 ### Accounts
 
@@ -272,16 +318,23 @@ backend/                 Express + Mongoose REST API
   src/middleware/        Auth (login, role, ownership), validation, error handling
   src/validation/        zod schemas for request bodies and query strings
   src/utils/             Password hashing, tokens, writable-field allowlist, job query builder, pagination, script guards
-  src/config/            Database connection and the autoIndex switch
+  src/config/            Database connection, Turnstile settings, and the production configuration checks
+  src/cache/             The Redis connection, the cache and its keys, and the invalidation hooks
   src/scripts/           The benchmark scripts (seed, build indexes, explain) and their README
+  tests/                 API integration tests (in-memory MongoDB), Redis tests, helpers and setup
+  benchmarks/            The load test for the job list and the Turnstile latency script
 frontend/                React + Vite app
+  scripts/               check:deploy (fails while vercel.json has a placeholder)
+  vercel.json            Deep-link rewrite, security headers, report-only CSP
+scripts/                 smokeTest.js: checks a running API from outside (GET and OPTIONS only)
+render.yaml              The API service as a Render Blueprint (no secret values)
   src/auth/              Login session (AuthContext) and the one file that touches localStorage
   src/pages/             Home, Login, Signup, Jobs (public search), Dashboard, Notifications, Admin
   src/components/        Shared UI (Button, Inputs, Table, JobSearch, ProtectedRoute, ...)
   src/layout/            Navbar, Header and other layout pieces
   src/services/          API client
   src/db/                Mock data used by the dashboard and admin pages
-docs/                    Screenshots and demo media
+docs/                    Design, decisions, metrics, the test matrix, the deployment runbook, the learning log
 ```
 
 ## Roadmap
@@ -308,6 +361,17 @@ docs/                    Screenshots and demo media
 - Search matches whole words (after stemming), not prefixes or typos. Pages use skip, which gets slower on deep pages, and the total is counted on every request. A cached job list can be up to about a minute out of date if Redis misses a change.
 - PAN is stored in full (it is excluded from queries by default and shown only to its owner), and I have not verified the current rules on handling Aadhaar and PAN numbers. Keeping only the last 4 Aadhaar digits is the safe default.
 - Admin accounts are made by hand in a local database shell, and there are no admin features yet.
+- **Free tiers shape the deployment** (from the platforms' documentation, checked on 2026-11-16): cold starts of about a minute, a database with no backups unless you enable them, an Atlas allow-list that may have to be open to all addresses, no monitoring or alerts, no custom domain, and Vercel preview deployments cannot call the API (CORS allows one exact origin, never a wildcard). The Content Security Policy starts in report-only mode until it has been checked in a real browser.
+- Tests do not cover everything: no end-to-end browser tests, no load tests in CI, the real Cloudflare service is not called, and the CI workflow itself has not run yet because nothing is pushed.
+
+## What I would do next
+
+- **Refresh tokens and token revocation**, so a logout or a deleted account ends a session at once, and an httpOnly cookie instead of `localStorage`.
+- **Email verification and password reset**, which also reduce fake accounts.
+- **Cursor pagination**, if people ever go deep into the job list (the measured cost of page 2000 is in `docs/metrics.md`).
+- **End-to-end tests** that drive a real browser against a real API and database.
+- **Monitoring and alerts** (uptime, error rate, the Redis quota), and **backups** on a paid database tier.
+- **A custom domain**, and a Content Security Policy in enforcing mode.
 
 ## Design and learning
 
@@ -326,3 +390,7 @@ git config core.hooksPath .githooks
 ```
 
 Scripts that delete or seed data must use the guard in `backend/src/utils/safety.js`; see [backend/src/scripts/README.md](backend/src/scripts/README.md).
+
+## License
+
+MIT: see [LICENSE](LICENSE). The copyright holder in that file is still a placeholder (`<YOUR FULL NAME>`) to be filled in by the owner.
