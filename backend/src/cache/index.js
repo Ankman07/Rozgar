@@ -1,12 +1,30 @@
-import { createCache, parseCacheTtl } from './cache.js';
-import { createRedisConnection } from './redisClient.js';
+import { createCache } from './cache.js';
 
-// The one Redis connection and the one cache the app uses. Both are built from the environment when this file
-// is first imported. Nothing connects until server.js calls redis.start().
-export const redis = createRedisConnection({ url: process.env.REDIS_URL });
+// The cache the app uses, behind one stable object. Controllers and the model hooks import `cache` from here;
+// which cache is behind it is decided in one place: server.js calls initCache(...) with the real one, and a test
+// calls the same function with a cache built on a fake client.
+//
+// Until initCache is called there is no cache at all: every call resolves with "nothing cached" (getVersion gives
+// null, wrap runs the loader), so a model hook that fires before the app is wired cannot fail a write.
+const noCache = createCache({});
+let active = noCache;
 
-export const cache = createCache({
-  client: redis.client,
-  isReady: redis.isReady,
-  ttlSeconds: parseCacheTtl(process.env.CACHE_TTL_SECONDS),
-});
+// Chooses the cache behind `cache`. Call it with no argument to go back to "no cache".
+export const initCache = (next = noCache) => {
+  active = next;
+  return active;
+};
+
+// A thin forwarding object rather than the cache itself, so a module that imported it before initCache ran
+// (the model hooks are registered when the models are imported) still reaches the current one.
+export const cache = {
+  get enabled() {
+    return active.enabled;
+  },
+  ready: () => active.ready(),
+  get: (...args) => active.get(...args),
+  set: (...args) => active.set(...args),
+  getVersion: (...args) => active.getVersion(...args),
+  incrVersion: (...args) => active.incrVersion(...args),
+  wrap: (...args) => active.wrap(...args),
+};

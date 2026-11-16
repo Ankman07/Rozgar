@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import { RedisStore } from 'rate-limit-redis';
-import { redis as defaultRedis } from '../cache/index.js';
 import { createThrottledWarn } from '../cache/throttledWarn.js';
 
 // Rate limiting. Every number here is a STARTING VALUE chosen by design, not a measurement, and each can be
@@ -112,7 +111,9 @@ const emailFingerprint = (email) =>
 // whole IPv6 range could rotate addresses and never hit the limit.
 const clientIp = (req) => ipKeyGenerator(req.ip ?? '');
 
-export const createRateLimiters = ({ config = buildRateLimitConfig(), redis = defaultRedis, log = console } = {}) => {
+// `redis` is the connection from cache/redisClient.js. Without one (or with Redis off) each limiter keeps its own
+// in-process counter. server.js passes the real connection; tests pass a small config and no Redis.
+export const createRateLimiters = ({ config = buildRateLimitConfig(), redis = { enabled: false }, log = console } = {}) => {
   // The library logs store errors through this. Without throttling an outage would log once per request.
   const warn = createThrottledWarn((message) => log.warn(message));
   const logger = {
@@ -167,6 +168,3 @@ export const createRateLimiters = ({ config = buildRateLimitConfig(), redis = de
     }),
   };
 };
-
-// The limiters the app uses, built once from the environment.
-export const limiters = createRateLimiters();
