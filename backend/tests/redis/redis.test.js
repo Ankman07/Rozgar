@@ -110,10 +110,10 @@ describe.skipIf(!url)('with a real Redis', () => {
       const first = appWithRealRedis({ limits, keyPrefix: shared });
       const second = appWithRealRedis({ limits, keyPrefix: shared });
 
-      expect((await first.api.get('/api/health')).status).toBe(200);
-      expect((await first.api.get('/api/health')).status).toBe(200);
-      expect((await second.api.get('/api/health')).status).toBe(200);
-      const limited = await second.api.get('/api/health'); // the 4th request overall, on the other instance
+      expect((await first.api.get('/api/jobs')).status).toBe(200);
+      expect((await first.api.get('/api/jobs')).status).toBe(200);
+      expect((await second.api.get('/api/jobs')).status).toBe(200);
+      const limited = await second.api.get('/api/jobs'); // the 4th request overall, on the other instance
       expect(limited.status).toBe(429);
       expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
 

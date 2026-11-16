@@ -152,6 +152,10 @@ const Signup = () => {
         <p>A unified platform for laborers and contractors</p>
       </div>
       <div className={styles.content}>
+        {/* The live site is a public portfolio demo, and this form asks for an Aadhaar number and a PAN. */}
+        <p role="note" className={styles.demoNotice}>
+          This is a portfolio demo. Do not enter real identity numbers or personal data.
+        </p>
         <div className={styles.tabs}>
           {['laborer', 'contractor'].map((t) => (
             <button

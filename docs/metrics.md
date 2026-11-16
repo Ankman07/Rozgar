@@ -494,3 +494,54 @@ Nothing was uncaught, so no test had to be added after this check. Two of the fi
 - A frontend debounce test failed when the fake clock was also allowed to run in real time. The fake timers now move only when a test moves them.
 
 Not measured: mutation testing beyond the five hand-made breaks, how long the CI run takes on GitHub, frontend coverage, and how the suite behaves with a MongoDB version other than 7.0.45.
+
+## Phase 8 (Part A: prepared, not deployed)
+
+Nothing is deployed, so there are **no live measurements here**: no cold start, no live response times, no Lighthouse scores. What follows is what was measured locally or counted from the code. Machine and tools as in Phase 7 (Windows 11, Node 22.15.1, Vite 5.4).
+
+### Frontend bundle (`cd frontend && npm run build`)
+
+Sizes are the numbers Vite prints (raw and gzip) for the build in `ci` mode, which has no API address inside it. A production build (`npm run build:prod`) with a fake `https://` address embedded made the main file about 1.4 kB larger (191.17 kB raw, 62.87 kB gzip), because the address is part of the bundle.
+
+| | before (one bundle) | after: loaded on the first visit | after: loaded only when a route is opened |
+| --- | --- | --- | --- |
+| Main JavaScript | 365.12 kB raw, 122.30 kB gzip | **189.78 kB raw, 62.38 kB gzip** | |
+| Admin page chunk (Chart.js and the chart) | in the main file | | 161.06 kB raw, 56.52 kB gzip |
+| Dashboard chunk | in the main file | | 15.07 kB raw, 5.04 kB gzip |
+| Small shared chunk | in the main file | | 1.60 kB raw, 0.70 kB gzip |
+| Main CSS | 12.97 kB raw, 3.11 kB gzip | **8.43 kB raw, 2.29 kB gzip** | |
+| CSS chunks of the lazy pages | in the main file | | 0.67, 1.50 and 2.54 kB raw (0.34, 0.61 and 0.88 kB gzip) |
+
+- **Main JavaScript, first load:** 175.34 kB smaller raw (48.0%) and 59.92 kB smaller gzip (49.0%). Which chunk is which was identified by searching the built files (the 161 kB chunk is the one that contains Chart.js; the main file is the one `index.html` loads).
+- **The total did not shrink:** all JavaScript together is 367.51 kB raw and 124.64 kB gzip, slightly more than before (365.12 and 122.30), because of the new code (the slow-server notice, the loading state, the environment check is build-time only) and the overhead of splitting. The gain is that a visitor who only searches jobs or signs up does not download the admin chart code.
+- **What it means for slow networks (arithmetic, not a measurement):** at 1 Mbit/s the transfer time of the main JavaScript alone is about 0.5 s (62.38 kB) instead of about 1.0 s (122.30 kB), ignoring latency, parsing and the rest of the page. I did not measure load times on a real network or a phone, so I make no claim about a speed-up in practice.
+- Dashboard and admin visitors pay for their chunk when they open the route, with a loading state in between.
+
+### Counts
+
+| | |
+| --- | --- |
+| Production configuration rules | **20 checks on 7 variables** (`JWT_SECRET` 3, `CORS_ORIGIN` 7, `MONGODB_URI` 4, `TURNSTILE_SECRET_KEY` 2, `TURNSTILE_ALLOWED_HOSTNAMES` 2, `REDIS_URL` 1, `TRUST_PROXY` 1); each has a unit test, 34 tests in all. Counted from `backend/src/config/production.js` |
+| Frontend production build rules | 5 (API address missing, not https, trailing slash; site key missing, a published test key), 10 tests |
+| Tests added in this phase | backend **80** (600 to 680; 6 of them need a real Redis and are skipped by default), frontend **24** (66 to 90): **104**. How counted: the `Tests` line of `npm test` before and after, in both folders |
+| Smoke test checks | **13** in `scripts/smokeTest.js` (health, ready, the JSON 404, the list shape, a cache hit on a repeat, 401 without a token, CORS allowed, CORS refused for another origin, CORS on a normal response, helmet headers, RateLimit headers, a request id, 20 sequential requests) |
+| Environment variables the app reads | **26**: 24 in the API (`NODE_ENV`, `PORT`, `MONGODB_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `CORS_ORIGIN`, `REDIS_URL`, `CACHE_TTL_SECONDS`, `TRUST_PROXY`, the 8 `RATE_LIMIT_*`, `TURNSTILE_SECRET_KEY`, `TURNSTILE_ALLOWED_HOSTNAMES`, `TURNSTILE_TIMEOUT_MS`, `TURNSTILE_VERIFY_URL`, `MONGOOSE_AUTO_INDEX`, `ALLOW_DESTRUCTIVE_SCRIPTS`, `LOG_REQUESTS`) and 2 in the frontend. **4 are secret** (`MONGODB_URI`, `JWT_SECRET`, `REDIS_URL`, `TURNSTILE_SECRET_KEY`). Counted by searching the source for `process.env` and `import.meta.env`, not counting variables only the benchmark scripts read |
+| New routes | 1 (`GET /api/ready`); matrix now 24 endpoints, 0 `GAP` |
+
+### Redis commands per request (counted from the code)
+
+A cached list view costs 3 commands (the general limit, the cache version, the entry), 4 on a miss; a failed login 3; a successful login 4; a registration 2; any other API request 1; a job write 1 more. At 3 per list view the free quota of 500,000 a month is about 166,000 views. How Upstash counts commands inside a Lua script was not verified. Details in [docs/deployment.md](deployment.md).
+
+### Smoke test, run locally
+
+`node scripts/smokeTest.js http://localhost:5200 http://localhost:5173` against a local API with a local Redis: 13 of 13 passed; the 20 sequential `GET /api/jobs` requests took a median of 5 ms and a maximum of 10 ms. That is this machine talking to itself and says nothing about a hosted API. It failed for the right reason in three deliberate runs: a wrong frontend origin (2 CORS checks failed), an API with no Redis (the cache-hit check failed), and the database stopped (the readiness check failed with `not_ready` while `/api/health` still answered 200).
+
+### Process behavior, observed locally
+
+- **Production start-up:** 20 bad configurations (one per rule, and each of the three test secrets) were tried with `NODE_ENV=production`; all 20 refused to start with exit code 1 and none of the messages contained a value.
+- **Readiness:** with the database container stopped, `/api/ready` answered 503 `{ status: "not_ready" }` within a second while `/api/health` answered 200; after the container restarted, readiness returned in about 8 seconds.
+
+- **A complete fake production configuration starts** from a fresh clone with no `.env` file, after `npm ci --omit=dev` (no test tools installed), with `npm run start:prod`, against a throwaway local MongoDB that requires TLS (a self-signed certificate; the connection string for that test carries `tlsAllowInvalidCertificates=true`, which is not in any file). `/api/health` and `/api/ready` answered 200, and the request log lines had no query string and no token (one example: `{"time":"...","requestId":"<uuid>","method":"GET","path":"/api/jobs","status":200,"durationMs":35,"cache":"BYPASS"}` for a request that carried `?q=secret-query-value` and an `Authorization` header).
+- **SIGTERM (a real one, on Linux in a container; Windows cannot deliver SIGTERM to a Node handler):** a request that took about 5 seconds to upload was in flight; SIGTERM arrived 2 seconds in. The request completed with its normal JSON answer after 5.36 s, a new connection 1 second after the signal was refused, the log showed `shutdown complete`, and the container exited with code 0. (The answer was a 503 `captcha_unavailable` because the fake Turnstile secret was rejected by Cloudflare: the test sent one fake secret to Cloudflare's public endpoint, no real credential.) The forced 10-second exit was tested only with fake timers.
+
+Not measured: anything on the real platforms, the cold start, load times on a phone, and the behavior of the Upstash quota at its limit.

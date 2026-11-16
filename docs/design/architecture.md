@@ -45,6 +45,44 @@ flowchart LR
 
 `createApp` is the composition root: it builds the Express app from the collaborators it is given (the rate limiters and the Turnstile check), and `server.js` is the only place that builds the real ones. The cache is wired the same way through `initCache`, because the model hooks need it too. Tests call the same functions with fakes, so they exercise the production wiring ([034](decisions/034-composition-root-and-dependency-injection.md)).
 
+### Deployment (prepared, not deployed yet)
+
+The planned production layout. Nothing below exists yet except the code and configuration prepared for it; the facts about each platform were read in its documentation on 2026-11-16 and are marked in [docs/deployment.md](../deployment.md).
+
+```mermaid
+flowchart LR
+  subgraph public["Public (reachable by anyone)"]
+    V["Vercel<br/>static frontend<br/>vercel.json: deep links, headers, CSP report-only"]
+    R["Render (free web service)<br/>Express API, npm run start:prod<br/>/api/health, /api/ready"]
+    T["Cloudflare Turnstile"]
+  end
+  subgraph private["Reachable, but protected by credentials and TLS"]
+    A[("MongoDB Atlas (free)")]
+    U[("Upstash Redis (free, optional)")]
+  end
+  B["Browser"] -->|"1. page and scripts"| V
+  B -->|"2. widget script and token"| T
+  B -->|"3. API calls<br/>CORS: one exact origin"| R
+  R -->|"4. siteverify"| T
+  R -->|"5. mongodb+srv (TLS)"| A
+  R -.->|"6. rediss (TLS), fails open"| U
+  G["GitHub<br/>+ Actions CI (3 jobs)"] -->|"deploy after checks pass"| R
+  G -->|"deploy on push"| V
+```
+
+- **What is public:** the frontend files, the API (it must be, the browser calls it), the Turnstile widget. The two data stores are also reachable from the internet (Render's free tier has no fixed address, so the Atlas allow-list may have to be open to all addresses), so the only barrier is a long password and TLS.
+- **What carries secrets:** the API's environment (database URI, signing secret, Redis URL, Turnstile secret). The frontend has no secrets: `VITE_API_URL` and the Turnstile site key are written into the public bundle on purpose.
+- **Two origins, so CORS:** the API allows exactly the frontend's origin ([039](decisions/039-cors-exact-origin-no-wildcards.md)). The frontend's Content Security Policy (report-only until checked) allows its own files, Cloudflare, and the API origin ([043](decisions/043-csp-report-only-first-and-security-headers.md)).
+- **Probes:** the platform checks `/api/health` (liveness: never touches the database); `/api/ready` (readiness: the database) exists for the smoke test and for people ([041](decisions/041-liveness-and-readiness-endpoints.md)).
+- **Start-up and shutdown:** in production the API refuses to start with an unsafe setting ([040](decisions/040-production-config-fails-fast.md)), and on SIGTERM (every deploy) it stops accepting connections, lets running requests finish, closes Redis and MongoDB, and exits (forced after 10 seconds).
+
+**Environment variables** (the full table, with where each is set, is in [docs/deployment.md](../deployment.md)):
+
+| Where | Secret | Public |
+| --- | --- | --- |
+| API (Render) | `MONGODB_URI`, `JWT_SECRET`, `REDIS_URL`, `TURNSTILE_SECRET_KEY` | `NODE_ENV`, `NODE_VERSION`, `JWT_EXPIRES_IN`, `CORS_ORIGIN`, `TURNSTILE_ALLOWED_HOSTNAMES`, `TRUST_PROXY`, `CACHE_TTL_SECONDS`, the `RATE_LIMIT_*` set, `TURNSTILE_TIMEOUT_MS` (the platform sets `PORT`) |
+| Frontend (Vercel) | none | `VITE_API_URL`, `VITE_TURNSTILE_SITE_KEY` |
+
 ### Cache flow
 
 The public job list (`GET /api/jobs`) is cached with cache-aside: the database stays the source of truth and the cache only holds a copy for a short time.
@@ -262,7 +300,8 @@ Modelling choices (see the decision records for the reasoning and trade-offs):
 | Bot protection | Cloudflare Turnstile on register and login: the token is verified with Cloudflare by the API (3 s timeout, fail closed), bound to the form by `action`, the hostname is checked with a real secret, and the token is removed from the body. Order: general limit, parse, validate, limiters, Turnstile, handler. No off switch; Cloudflare's test keys in development. Rate limits, bcrypt cost and validation answer different questions, see the table in the README ([027](decisions/027-turnstile-verified-on-the-server.md) to [031](decisions/031-single-use-token-and-widget-reset.md)) | done (6) |
 | Testing | Vitest: unit tests, API integration tests against an in-memory MongoDB, a few Redis tests, component tests; run in CI. See "Testing strategy" below ([032](decisions/032-vitest-and-supertest.md) to [037](decisions/037-ci-pipeline-design.md)) | done (7) |
 | Configuration | Environment variables (`MONGODB_URI`, `PORT`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `CORS_ORIGIN`, `REDIS_URL`, `CACHE_TTL_SECONDS`, `TRUST_PROXY`, the `RATE_LIMIT_*` set, `TURNSTILE_SECRET_KEY`, `TURNSTILE_ALLOWED_HOSTNAMES`, `TURNSTILE_TIMEOUT_MS`, `TURNSTILE_VERIFY_URL` (development only), `MONGOOSE_AUTO_INDEX`, `VITE_API_URL`, `VITE_TURNSTILE_SITE_KEY`) | done |
-| Deployment | Hosted frontend, API and database | 8 |
+| Deployment | Vercel (frontend), Render (API), Atlas, Upstash, defined by `vercel.json`, `render.yaml` and the runbook ([docs/deployment.md](../deployment.md), [038](decisions/038-hosting-split-vercel-render-atlas-upstash.md) to [045](decisions/045-demo-data-through-the-app-with-a-demo-notice.md)). Config is prepared; **not deployed yet** | prepared (8, Part A) |
+| Production safety | `validateProductionConfig` (20 checks on 7 variables) refuses to start when unsafe; exact-origin CORS; `/api/health` and `/api/ready`; graceful shutdown; one JSON log line per request with no query string, body, header or address; `X-Request-Id` | done (8, Part A) |
 
 ### Testing strategy
 
@@ -270,12 +309,12 @@ Most of the effort goes where the damage would be: broken access control (someon
 
 ```mermaid
 flowchart TB
-  subgraph pyramid["Test pyramid (backend 600 tests, frontend 66)"]
+  subgraph pyramid["Test pyramid (backend 680 tests, frontend 90; counts as of Phase 8 Part A)"]
     direction TB
     E["End-to-end browser tests<br/>none in this phase"]
-    C["Component tests: 66<br/>Login, Signup, widget, route guard, auth state, job search"]
-    I["API integration tests: 329 + 14 Redis<br/>HTTP contract through Supertest, real MongoDB in memory"]
-    U["Unit tests: 257<br/>pure logic and code that takes fakes"]
+    C["Component tests: 90<br/>Login, Signup, widget, route guard, auth state, job search, server notice, lazy routes"]
+    I["API integration tests: 341 + 14 Redis<br/>HTTP contract through Supertest, real MongoDB in memory"]
+    U["Unit tests: 325<br/>pure logic and code that takes fakes"]
     E --- C --- I --- U
   end
   classDef none stroke-dasharray: 5 5,fill:#f6f6f6,color:#555;
@@ -350,6 +389,16 @@ CI runs the same commands a developer runs, in a clean environment; its value is
 - **Tests that are known to be missing** are listed in "Known untested behavior" in [docs/test-matrix.md](../test-matrix.md). The matrix has no `GAP` cells, but 19 of the 23 routes get their 429 test only through the one shared rate limit middleware.
 - **`server.js` is not covered by any test** (0% in the coverage report): the start-up wiring and the shutdown are checked by a smoke test run by hand.
 - **No frontend coverage report,** and the backend number depends on how lines are counted (it moved by 0.4 points with line endings).
+- **No backups** unless the owner enables them on the free Atlas cluster (the documentation says it is possible; the terms are unchecked). The demo data is fake and recreated by hand.
+- **The Atlas allow-list may have to be open to all addresses** (`0.0.0.0/0`), because the API's address is not fixed. Render documents fixed per-region outbound ranges that could narrow it, but they are shared by every Render customer in the region. The database is protected only by its password and TLS.
+- **No monitoring or alerts:** the platforms' dashboards and the request log are all there is. Nobody is told when the API is down, errors rise or the Redis quota runs out.
+- **Cold starts:** the free API sleeps after 15 idle minutes and takes about a minute to wake. The frontend explains the wait; it does not remove it.
+- **The Upstash quota is a risk:** 500,000 commands a month on the free plan, about 3 per cached list view. If it runs out, caching and rate limiting stop silently (both fail open), which also removes the brute-force protection. The behavior at the limit was not verified.
+- **No custom domain,** and **preview deployments cannot call the API:** CORS allows one exact origin, never a wildcard, and each Vercel preview has its own address.
+- **The CSP is in report-only mode** until it has been checked in a real browser, so it protects nothing yet. It allows inline styles (not scripts).
+- **`TRUST_PROXY` is a guess until tested from outside** (Part C), and a wrong value either merges all visitors into one rate limit or lets them fake their address.
+- **The database version differs:** Atlas free clusters run MongoDB 8.0 while development and the tests use 7.0. Nothing has been run against 8.0.
+- **Nothing is deployed, so none of this has been exercised on the real platforms.** The smoke test and the local checks cover what can be checked from here.
 - **Single region, single database node.**
 
 ## 8. Scaling path

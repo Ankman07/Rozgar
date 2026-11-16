@@ -20,6 +20,21 @@ export const toQueryString = (params = {}) => {
   return text ? `?${text}` : '';
 };
 
+// A free hosting plan puts the API to sleep when nobody has used it for a while, and the first request after that
+// can take up to a minute. A request that is still waiting after 3 seconds marks the server as "slow", and the app
+// shows a calm message (see ServerWakingNotice). Nothing is retried: the request just keeps waiting.
+export const SLOW_AFTER_MS = 3000;
+let slowRequests = 0; // requests that have been waiting longer than SLOW_AFTER_MS right now
+const slowListeners = new Set();
+const notifySlow = () => slowListeners.forEach((listener) => listener(slowRequests > 0));
+
+export const isServerSlow = () => slowRequests > 0;
+// Calls `listener(true or false)` whenever the "server is slow" state changes. Returns a function that stops listening.
+export const onServerSlowChange = (listener) => {
+  slowListeners.add(listener);
+  return () => slowListeners.delete(listener);
+};
+
 // Small fetch wrapper: sends/receives JSON and turns error responses into thrown Errors.
 // `signal` (an AbortController signal) lets a caller cancel the request; fetch then rejects with an AbortError.
 const request = async (method, path, body, { signal } = {}) => {
@@ -28,12 +43,30 @@ const request = async (method, path, body, { signal } = {}) => {
   if (body) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  const response = await fetch(`${API_BASE_URL}/api${path}`, {
-    method,
-    headers,
-    body: body ? JSON.stringify(body) : undefined,
-    signal,
-  });
+  let markedSlow = false;
+  const slowTimer = setTimeout(() => {
+    markedSlow = true;
+    slowRequests += 1;
+    if (slowRequests === 1) notifySlow();
+  }, SLOW_AFTER_MS);
+
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}/api${path}`, {
+      method,
+      headers,
+      body: body ? JSON.stringify(body) : undefined,
+      signal,
+    });
+  } finally {
+    // The answer came (or the request failed or was cancelled): stop the timer, and clear the "slow" state if this
+    // request was the one that had set it.
+    clearTimeout(slowTimer);
+    if (markedSlow) {
+      slowRequests -= 1;
+      if (slowRequests === 0) notifySlow();
+    }
+  }
   if (response.status === 204) return null; // DELETE: success, no body
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {

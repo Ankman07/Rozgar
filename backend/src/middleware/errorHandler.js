@@ -26,6 +26,9 @@ export const errorHandler = (err, req, res, next) => {
   if (err.type === 'entity.parse.failed') {
     return res.status(400).json({ error: 'Request body is not valid JSON' });
   }
-  console.error(err);
+  // The client gets only the generic message. The log gets the error and the request id (also sent to the client
+  // in X-Request-Id), so a report from a user can be matched to this line. The request itself (body, headers,
+  // query) is deliberately not logged.
+  console.error(JSON.stringify({ level: 'error', requestId: res.locals.requestId ?? null, name: err?.name, message: err?.message, stack: err?.stack }));
   res.status(500).json({ error: 'Something went wrong' });
 };
