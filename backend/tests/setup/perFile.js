@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
-import { afterAll, beforeAll, beforeEach, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest';
+import { initCache } from '../../src/cache/index.js';
 import { TEST_SECRETS } from '../../src/config/turnstile.js';
 import { assertLocalHost } from '../../src/utils/safety.js';
 
@@ -40,6 +41,12 @@ beforeEach(() => {
   vi.stubGlobal('fetch', () => {
     throw new Error('A test tried to use the real fetch (the network). Stub it in the test instead.');
   });
+});
+
+// The cache is process-wide state (the model hooks reach it too). Put it back to "no cache" after every test so a
+// cache one test set up cannot answer the next test's requests.
+afterEach(() => {
+  initCache();
 });
 
 beforeAll(async () => {

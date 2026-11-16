@@ -7,6 +7,10 @@ export default defineConfig({
   test: {
     // Retries would hide flaky tests. A test that passes on the second try is a flaky test: fix it, do not rerun it.
     retry: 0,
+    // Test files run one after another. The integration files share one database (rozgar_test) and clear it between
+    // tests, so two files running at the same moment would wipe each other's data. (Vitest ignores this option
+    // inside a project, so it has to be set here, for every project. The unit tests are fast enough not to mind.)
+    fileParallelism: false,
     projects: [
       {
         test: {
@@ -24,9 +28,6 @@ export default defineConfig({
           include: ['tests/api/**/*.test.js', 'tests/redis/**/*.test.js'],
           globalSetup: ['./tests/setup/globalSetup.js'],
           setupFiles: ['./tests/setup/perFile.js'],
-          // All files share one database (rozgar_test) and clear it between tests, so files run one after another.
-          // Tests inside a file also run in order. This trades speed for tests that cannot disturb each other.
-          fileParallelism: false,
           // The first run downloads the mongod binary; later runs start in a few seconds.
           hookTimeout: 120_000,
           testTimeout: 30_000,
