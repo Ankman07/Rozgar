@@ -1,10 +1,20 @@
-import { createElement } from 'react';
+import { createElement, lazy, Suspense } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import ProtectedRoute from '../components/ProtectedRoute';
-import { Home, Login, Signup, Jobs, Dashboard, Notifications, Admin } from '../pages';
+import RouteLoading from '../components/RouteLoading';
+import { Home, Login, Signup, Jobs, Notifications } from '../pages';
 
-// Wraps a page so only logged-in users (optionally only certain roles) can open it.
-const protect = (Page, roles) => createElement(ProtectedRoute, { roles }, createElement(Page));
+// Route-level code splitting. The dashboard and the admin page (which carries Chart.js) are loaded only when
+// someone opens them, so a visitor who only looks at jobs or signs up does not download them. This matters on a slow
+// phone connection: the first page has less to fetch. They are not exported from pages/index.js on purpose, because
+// a static import there would pull them back into the main bundle.
+const Dashboard = lazy(() => import('../pages/Dashboard'));
+const Admin = lazy(() => import('../pages/Admin'));
+
+// Wraps a page so only logged-in users (optionally only certain roles) can open it. The Suspense shows a small
+// loading state while a lazy page is being fetched.
+const protect = (Page, roles) =>
+  createElement(ProtectedRoute, { roles }, createElement(Suspense, { fallback: createElement(RouteLoading) }, createElement(Page)));
 
 const Routers = () =>
   createElement(
