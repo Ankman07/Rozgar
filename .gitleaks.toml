@@ -1,0 +1,9 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fake fixtures used only in tests"
+regexes = [
+  '''test-secret-that-is-at-least-32-characters-long''',
+  '''correct-horse-battery-staple-9''',
+]
