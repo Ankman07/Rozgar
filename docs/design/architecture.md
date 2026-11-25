@@ -45,9 +45,9 @@ flowchart LR
 
 `createApp` is the composition root: it builds the Express app from the collaborators it is given (the rate limiters and the Turnstile check), and `server.js` is the only place that builds the real ones. The cache is wired the same way through `initCache`, because the model hooks need it too. Tests call the same functions with fakes, so they exercise the production wiring ([034](decisions/034-composition-root-and-dependency-injection.md)).
 
-### Deployment (prepared, not deployed yet)
+### Deployment
 
-The planned production layout. Nothing below exists yet except the code and configuration prepared for it; the facts about each platform were read in its documentation on 2026-11-16 and are marked in [docs/deployment.md](../deployment.md).
+The production layout, deployed in Phase 8 and checked from outside in Part C. The facts about each platform were read in its documentation on 2026-11-16 and are marked in [docs/deployment.md](../deployment.md).
 
 ```mermaid
 flowchart LR
@@ -300,7 +300,7 @@ Modelling choices (see the decision records for the reasoning and trade-offs):
 | Bot protection | Cloudflare Turnstile on register and login: the token is verified with Cloudflare by the API (3 s timeout, fail closed), bound to the form by `action`, the hostname is checked with a real secret, and the token is removed from the body. Order: general limit, parse, validate, limiters, Turnstile, handler. No off switch; Cloudflare's test keys in development. Rate limits, bcrypt cost and validation answer different questions, see the table in the README ([027](decisions/027-turnstile-verified-on-the-server.md) to [031](decisions/031-single-use-token-and-widget-reset.md)) | done (6) |
 | Testing | Vitest: unit tests, API integration tests against an in-memory MongoDB, a few Redis tests, component tests; run in CI. See "Testing strategy" below ([032](decisions/032-vitest-and-supertest.md) to [037](decisions/037-ci-pipeline-design.md)) | done (7) |
 | Configuration | Environment variables (`MONGODB_URI`, `PORT`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `CORS_ORIGIN`, `REDIS_URL`, `CACHE_TTL_SECONDS`, `TRUST_PROXY`, the `RATE_LIMIT_*` set, `TURNSTILE_SECRET_KEY`, `TURNSTILE_ALLOWED_HOSTNAMES`, `TURNSTILE_TIMEOUT_MS`, `TURNSTILE_VERIFY_URL` (development only), `MONGOOSE_AUTO_INDEX`, `VITE_API_URL`, `VITE_TURNSTILE_SITE_KEY`) | done |
-| Deployment | Vercel (frontend), Render (API), Atlas, Upstash, defined by `vercel.json`, `render.yaml` and the runbook ([docs/deployment.md](../deployment.md), [038](decisions/038-hosting-split-vercel-render-atlas-upstash.md) to [045](decisions/045-demo-data-through-the-app-with-a-demo-notice.md)). Config is prepared; **not deployed yet** | prepared (8, Part A) |
+| Deployment | Vercel (frontend), Render (API), Atlas, Upstash, defined by `vercel.json`, `render.yaml` and the runbook ([docs/deployment.md](../deployment.md), [038](decisions/038-hosting-split-vercel-render-atlas-upstash.md) to [045](decisions/045-demo-data-through-the-app-with-a-demo-notice.md)) | done (8) |
 | Production safety | `validateProductionConfig` (20 checks on 7 variables) refuses to start when unsafe; exact-origin CORS; `/api/health` and `/api/ready`; graceful shutdown; one JSON log line per request with no query string, body, header or address; `X-Request-Id` | done (8, Part A) |
 
 ### Testing strategy
@@ -346,7 +346,7 @@ flowchart LR
   C1 -.-> J3
 ```
 
-CI runs the same commands a developer runs, in a clean environment; its value is catching "works on my machine". It has not run yet because nothing has been pushed; what was checked locally is in [037](decisions/037-ci-pipeline-design.md).
+CI runs the same commands a developer runs, in a clean environment; its value is catching "works on my machine". It runs on every push to `main` and every pull request into it; the design is in [037](decisions/037-ci-pipeline-design.md).
 
 ## 7. Known gaps and risks
 
@@ -383,7 +383,7 @@ CI runs the same commands a developer runs, in a clean environment; its value is
 - **Only one endpoint is cached,** and only the public list. Other reads (a contractor's public list, single jobs) go to MongoDB every time.
 - **No end-to-end browser tests:** nothing drives the real frontend against the real API. The frontend tests mock the API module, and the API tests never render a page, so a mismatch between them (a renamed field, for example) is caught only by hand.
 - **No load tests in CI:** the benchmark exists (`backend/benchmarks/`) but is run by hand, and its numbers come from one machine.
-- **CI cannot verify the real Cloudflare service:** the tests use a fake verifier, and the `action` and `hostname` checks have only run against a fake `fetch`. The workflow has also never run on GitHub (nothing is pushed), so the runner, the Redis service container and the cache steps are unproven.
+- **CI cannot verify the real Cloudflare service:** the tests use a fake verifier, and the `action` and `hostname` checks have only run against a fake `fetch`.
 - **The Redis job covers only a few behaviors:** a real `HIT` and `MISS`, the version counter, a dropped connection and a shared counter. Eviction under memory pressure, a restarted Redis and reconnection timing are not tested.
 - **The test suite runs against one MongoDB version (7.0.45) and no replica set,** so anything that differs on another version, or needs transactions, is not seen.
 - **Tests that are known to be missing** are listed in "Known untested behavior" in [docs/test-matrix.md](../test-matrix.md). The matrix has no `GAP` cells, but 19 of the 23 routes get their 429 test only through the one shared rate limit middleware.
@@ -396,9 +396,8 @@ CI runs the same commands a developer runs, in a clean environment; its value is
 - **The Upstash quota is a risk:** 500,000 commands a month on the free plan, about 3 per cached list view. If it runs out, caching and rate limiting stop silently (both fail open), which also removes the brute-force protection. The behavior at the limit was not verified.
 - **No custom domain,** and **preview deployments cannot call the API:** CORS allows one exact origin, never a wildcard, and each Vercel preview has its own address.
 - **The CSP is in report-only mode** until it has been checked in a real browser, so it protects nothing yet. It allows inline styles (not scripts).
-- **`TRUST_PROXY` is a guess until tested from outside** (Part C), and a wrong value either merges all visitors into one rate limit or lets them fake their address.
+- **`TRUST_PROXY` must match the host:** it was checked from outside in Part C, but if the hosting changes, a wrong value either merges all visitors into one rate limit or lets them fake their address.
 - **The database version differs:** Atlas free clusters run MongoDB 8.0 while development and the tests use 7.0. Nothing has been run against 8.0.
-- **Nothing is deployed, so none of this has been exercised on the real platforms.** The smoke test and the local checks cover what can be checked from here.
 - **Single region, single database node.**
 
 ## 8. Scaling path

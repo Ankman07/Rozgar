@@ -374,3 +374,17 @@ The goal is a live link that is secure, repeatable and honest about its limits. 
 
 **Interview question:** Your health check endpoint also checks that the database is reachable, and the platform restarts any instance that fails the check. What can go wrong, and what do you do instead?
 **Answer:** A database blip makes every instance fail its check at the same moment, and the platform restarts healthy processes that cannot fix the database, turning a blip into an outage. Keep the liveness check independent of the database (is the process answering?), and put the dependency check in a separate readiness endpoint that decides whether to send traffic, not whether to restart.
+
+## Phase 8 (Parts B and C): Deployed and checked from outside
+
+Done by the owner: the hosting dashboards (Vercel, Render, Atlas, Upstash) were set up, the app was deployed, the outside checks were run, and pushes to `main` now run CI on GitHub. This entry and the doc updates record that state; the details below come from the owner, not from checks run in this session.
+
+**What changed in the docs**
+- README: the demo is marked deployed (the link is still a placeholder until it is added), the CI badge is on, Phase 8 is ticked, and the lines saying nothing was pushed or deployed are gone.
+- `docs/design/architecture.md`: the deployment section is no longer "prepared, not deployed yet", and the known gaps that only existed because nothing was live (CI never ran, `TRUST_PROXY` untested) are updated.
+
+**Mistake and what it taught**
+- At the start of a later session the assistant told the owner that nothing was deployed and CI had never run, because it read that in these docs and did not check the repository's remote state or ask. The docs had gone stale the moment Part B happened. Lesson: status written in prose ages silently; a CI badge or a live link checks itself, and a claim about the outside world should be verified before it is repeated.
+
+**Interview question:** Your README says "not deployed" but the app has been live for a week. Why does that matter, and how do you stop it happening?
+**Answer:** Readers act on docs without checking, so a false status line misleads reviewers and newcomers more than a missing one would. Prefer status that updates itself (a CI badge, a live link, a health URL), and make "update the docs" part of the definition of done for the step that changes the state.

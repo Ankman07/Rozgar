@@ -4,16 +4,13 @@ A MERN app where laborers look for work and contractors post jobs. Contractors p
 
 ## Live demo
 
-**Not deployed yet.** The link goes here after the deployment: `<FRONTEND_URL>`.
+**Deployed** on Vercel (frontend) and Render (API): `<FRONTEND_URL>` _(link to be added)_.
 
 > This is a portfolio demo on free hosting. The first load after a quiet period can take up to a minute while the server wakes up. **Do not enter real identity numbers or personal data.** Data may be deleted at any time, and the database has no backups.
 >
 > Demo accounts: `<DEMO ACCOUNT NOTE: the accounts are created by hand through the site; their passwords are not published here>`
 
-<!-- Build status: replace <OWNER>/<REPO> with this repository's GitHub path, then remove the comment markers.
-     Do this after the first push, once the workflow has run at least once (see "CI" below).
-[![CI](https://github.com/<OWNER>/<REPO>/actions/workflows/ci.yml/badge.svg)](https://github.com/<OWNER>/<REPO>/actions/workflows/ci.yml)
--->
+[![CI](https://github.com/Ankman07/Rozgar/actions/workflows/ci.yml/badge.svg)](https://github.com/Ankman07/Rozgar/actions/workflows/ci.yml)
 
 <!-- Screenshots and the demo GIF go here once they exist (Part B of the deployment): save the GIF as docs/demo.gif, then replace this comment with:
 ![Rozgar demo](docs/demo.gif)
@@ -50,7 +47,7 @@ _Screenshot or GIF: to be added after the deployment._
 | Captcha | Cloudflare Turnstile | Checked by the API on registration and login |
 | Tests | Vitest, Supertest, mongodb-memory-server, Testing Library | Unit, API integration (real MongoDB in memory), component tests |
 | CI | GitHub Actions | The same commands as a developer, in a clean environment |
-| Hosting (planned, not deployed yet) | Vercel (frontend), Render (API), MongoDB Atlas, Upstash Redis | A split deployment on free tiers: see [docs/deployment.md](docs/deployment.md) |
+| Hosting | Vercel (frontend), Render (API), MongoDB Atlas, Upstash Redis | A split deployment on free tiers: see [docs/deployment.md](docs/deployment.md) |
 
 ## Architecture
 
@@ -69,7 +66,7 @@ flowchart LR
 - **MongoDB:** stores the documents.
 - **Redis (optional):** keeps recent job-list answers for 60 seconds and shares the rate limit counters between API instances. If Redis is missing or stops, the API keeps working from MongoDB, only slower.
 
-The planned production layout (not deployed yet) splits the pieces across hosts, so the browser calls the API on another origin and CORS is on:
+The production layout splits the pieces across hosts, so the browser calls the API on another origin and CORS is on:
 
 ```mermaid
 flowchart LR
@@ -157,13 +154,13 @@ There are 680 backend tests (325 unit, 341 API integration, 14 Redis) and 90 fro
 | `frontend` | `npm test` and `npm run build` |
 | `backend-redis` | the Redis tests (`npx vitest run tests/redis`) against a `redis:7` service container |
 
-A newer push cancels the run for the older one. npm downloads and the MongoDB test binary are cached. CI has not run yet, because nothing has been pushed: after the first push, check that the three jobs pass, then enable the build badge at the top of this file.
+A newer push cancels the run for the older one. npm downloads and the MongoDB test binary are cached. The badge at the top of this file shows the result of the latest run on `main`.
 
 ## Deployment
 
-The planned layout is Vercel (static frontend), Render (API), MongoDB Atlas and Upstash Redis, all on free tiers. **Nothing is deployed yet.** What is ready: a production configuration that refuses to start when a setting is unsafe, `GET /api/health` and `GET /api/ready`, graceful shutdown, one JSON log line per request with no private data, a Vercel configuration with a report-only Content Security Policy, a Render Blueprint (`render.yaml`) with no secret values, a smoke test (`node scripts/smokeTest.js <API_URL> <FRONTEND_ORIGIN>`, GET and OPTIONS only), and a step-by-step runbook with the environment variable table, rollback and the free-tier limits: **[docs/deployment.md](docs/deployment.md)**. Before the repository is made public, work through [docs/before-going-public.md](docs/before-going-public.md).
+The app is deployed on Vercel (static frontend), Render (API), MongoDB Atlas and Upstash Redis, all on free tiers. What the deployment relies on: a production configuration that refuses to start when a setting is unsafe, `GET /api/health` and `GET /api/ready`, graceful shutdown, one JSON log line per request with no private data, a Vercel configuration with a report-only Content Security Policy, a Render Blueprint (`render.yaml`) with no secret values, a smoke test (`node scripts/smokeTest.js <API_URL> <FRONTEND_ORIGIN>`, GET and OPTIONS only), and a step-by-step runbook with the environment variable table, rollback and the free-tier limits: **[docs/deployment.md](docs/deployment.md)**. Before the repository is made public, work through [docs/before-going-public.md](docs/before-going-public.md).
 
-The demo will run on free tiers: the API sleeps after 15 idle minutes and takes about a minute to wake (Render's documentation), the database has no backups unless you turn them on, and Upstash's free quota is 500,000 commands a month; if it runs out, caching and rate limiting stop silently while the API keeps working.
+The demo runs on free tiers: the API sleeps after 15 idle minutes and takes about a minute to wake (Render's documentation), the database has no backups unless you turn them on, and Upstash's free quota is 500,000 commands a month; if it runs out, caching and rate limiting stop silently while the API keeps working.
 
 ## API reference
 
@@ -348,7 +345,7 @@ docs/                    Design, decisions, metrics, the test matrix, the deploy
 | [x] | 5. Redis caching and rate limiting |
 | [x] | 6. Cloudflare Turnstile on signup and login |
 | [x] | 7. Automated tests and CI |
-| [ ] | 8. Deploy and publish |
+| [x] | 8. Deploy and publish |
 
 ## What I learned / known limitations
 
@@ -362,7 +359,7 @@ docs/                    Design, decisions, metrics, the test matrix, the deploy
 - PAN is stored in full (it is excluded from queries by default and shown only to its owner), and I have not verified the current rules on handling Aadhaar and PAN numbers. Keeping only the last 4 Aadhaar digits is the safe default.
 - Admin accounts are made by hand in a local database shell, and there are no admin features yet.
 - **Free tiers shape the deployment** (from the platforms' documentation, checked on 2026-11-16): cold starts of about a minute, a database with no backups unless you enable them, an Atlas allow-list that may have to be open to all addresses, no monitoring or alerts, no custom domain, and Vercel preview deployments cannot call the API (CORS allows one exact origin, never a wildcard). The Content Security Policy starts in report-only mode until it has been checked in a real browser.
-- Tests do not cover everything: no end-to-end browser tests, no load tests in CI, the real Cloudflare service is not called, and the CI workflow itself has not run yet because nothing is pushed.
+- Tests do not cover everything: no end-to-end browser tests, no load tests in CI, and the tests never call the real Cloudflare service.
 
 ## What I would do next
 
