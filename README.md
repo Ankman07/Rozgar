@@ -393,4 +393,4 @@ Scripts that delete or seed data must use the guard in `backend/src/utils/safety
 
 ## License
 
-MIT: see [LICENSE](LICENSE). The copyright holder in that file is still a placeholder (`<YOUR FULL NAME>`) to be filled in by the owner.
+MIT: see [LICENSE](LICENSE). Copyright (c) 2026 ANKIT AVINASH KANFADE.
