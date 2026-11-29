@@ -362,7 +362,7 @@ CI runs the same commands a developer runs, in a clean environment; its value is
 - **Every job write empties the whole list cache,** even when only one city is affected (the version number covers all keys). That suits a read-heavy workload; with frequent writes the hit ratio drops (see the writes scenario in [docs/metrics.md](../metrics.md)).
 - **Single-flight is per process:** several API instances each run their own load for a popular key that has just expired, so a stampede is reduced but not removed.
 - **Rate limits are per IP:** many real users behind one address (a mobile carrier, an office) share one limit, and the numbers are starting values nobody has measured against real traffic. The fixed window allows a burst of up to twice the limit across a window boundary.
-- **`trust proxy` must be set correctly when deployed** (`TRUST_PROXY`, Phase 8). Too low and all clients share one limit; too high and clients can fake their address.
+- **`trust proxy` must match the deployed host** (`TRUST_PROXY`). Too low and all clients share one limit; too high and clients can fake their address.
 - **`allkeys-lru` can evict rate limit counters** when Redis is full, which slightly weakens the limits. Accepted at this scale.
 - **Tokens cannot be revoked before they expire (1 hour):** logout only discards the token on the client. There are no refresh tokens. A deleted user is rejected at once, because the user is loaded on every request.
 - **The token lives in `localStorage`:** any script injected into the page (XSS) could read it. See [010](decisions/010-bearer-token-in-localstorage.md) for the cookie alternative.

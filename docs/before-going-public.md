@@ -116,6 +116,4 @@ gh repo edit --description "A MERN job board for laborers and contractors: searc
 
 ## 9. After the first push
 
-- Check that the three CI jobs pass (the workflow has never run: see `docs/design/decisions/037-ci-pipeline-design.md`).
-- Fill in the badge placeholders `<OWNER>/<REPO>` in the README comment, and remove the comment markers.
-- Then continue with Part B of the deployment (`docs/deployment.md`).
+Done: the repository is pushed, the three CI jobs run on every push, the README badge is enabled, and the app is deployed (Parts B and C of `docs/deployment.md`).

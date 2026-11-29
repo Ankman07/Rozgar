@@ -424,7 +424,7 @@ Not measured: how often the check blocks a real person, the effect of an idle co
 
 ## Phase 7
 
-Automated tests and CI. **All timings are from one Windows 11 machine (Ryzen 7 7840HS, Node 22.15.1, Vitest 3.2.7, MongoDB 7.0.45 started in memory); CI on GitHub has not run, because nothing has been pushed.**
+Automated tests and CI. **All timings are from one Windows 11 machine (Ryzen 7 7840HS, Node 22.15.1, Vitest 3.2.7, MongoDB 7.0.45 started in memory); at the time, CI on GitHub had not run yet, because nothing had been pushed.**
 
 ### Test counts
 
@@ -495,9 +495,9 @@ Nothing was uncaught, so no test had to be added after this check. Two of the fi
 
 Not measured: mutation testing beyond the five hand-made breaks, how long the CI run takes on GitHub, frontend coverage, and how the suite behaves with a MongoDB version other than 7.0.45.
 
-## Phase 8 (Part A: prepared, not deployed)
+## Phase 8 (Part A: prepared before the deployment)
 
-Nothing is deployed, so there are **no live measurements here**: no cold start, no live response times, no Lighthouse scores. What follows is what was measured locally or counted from the code. Machine and tools as in Phase 7 (Windows 11, Node 22.15.1, Vite 5.4).
+These were taken before the app was deployed, so there are **no live measurements here**: no cold start, no live response times, no Lighthouse scores. What follows is what was measured locally or counted from the code. Machine and tools as in Phase 7 (Windows 11, Node 22.15.1, Vite 5.4).
 
 ### Frontend bundle (`cd frontend && npm run build`)
 

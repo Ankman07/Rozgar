@@ -12,10 +12,10 @@ A MERN app where laborers look for work and contractors post jobs. Contractors p
 
 [![CI](https://github.com/Ankman07/Rozgar/actions/workflows/ci.yml/badge.svg)](https://github.com/Ankman07/Rozgar/actions/workflows/ci.yml)
 
-<!-- Screenshots and the demo GIF go here once they exist (Part B of the deployment): save the GIF as docs/demo.gif, then replace this comment with:
+<!-- Screenshots and the demo GIF go here once they exist: save the GIF as docs/demo.gif, then replace this comment with:
 ![Rozgar demo](docs/demo.gif)
 -->
-_Screenshot or GIF: to be added after the deployment._
+_Screenshot or GIF: to be added._
 
 ## What it does
 
@@ -351,7 +351,7 @@ docs/                    Design, decisions, metrics, the test matrix, the deploy
 
 - This is a learning project for CRUD and REST with the MERN stack.
 - Rate limits are per client IP, so many real users behind one address (a mobile carrier, an office) share one limit, and a client with many addresses is limited per address. The numbers are starting values, not measured.
-- If Redis fails, caching and rate limits both switch off (the API fails open and keeps serving). Every job write empties the whole cached list, single-flight protection against a cache stampede works inside one API process only, and `allkeys-lru` can evict rate limit counters when Redis is full. `TRUST_PROXY` must be set correctly when deployed.
+- If Redis fails, caching and rate limits both switch off (the API fails open and keeps serving). Every job write empties the whole cached list, single-flight protection against a cache stampede works inside one API process only, and `allkeys-lru` can evict rate limit counters when Redis is full. `TRUST_PROXY` must match the number of proxies in front of the deployed API.
 - A captcha does not stop people who are paid to solve it or a determined, targeted attacker. If Cloudflare is unreachable, registration and login are refused (fail closed). The check depends on a third party, some users' browsers block the widget, the `hostname` and `action` checks are not exercised against Cloudflare with the test keys, and there is still no email verification.
 - Tokens cannot be revoked before they expire (1 hour), and the frontend keeps the token in `localStorage`, which any injected script could read.
 - There is no email verification and no password reset.

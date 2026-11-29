@@ -59,7 +59,7 @@ What gets easier, what gets harder, what we must remember later.
 | [035 Test isolation and no-flakiness rules](035-test-isolation-and-no-flakiness-rules.md) | accepted |
 | [036 Coverage is reported, not gated](036-coverage-reported-not-gated.md) | accepted |
 | [037 CI pipeline design](037-ci-pipeline-design.md) | accepted |
-| [038 A split hosting layout: Vercel, Render, Atlas, Upstash](038-hosting-split-vercel-render-atlas-upstash.md) | accepted (not deployed yet) |
+| [038 A split hosting layout: Vercel, Render, Atlas, Upstash](038-hosting-split-vercel-render-atlas-upstash.md) | accepted (deployed) |
 | [039 CORS allows one exact origin, never a wildcard](039-cors-exact-origin-no-wildcards.md) | accepted |
 | [040 A production configuration that refuses to start when it is unsafe](040-production-config-fails-fast.md) | accepted |
 | [041 Liveness and readiness are different questions](041-liveness-and-readiness-endpoints.md) | accepted |
