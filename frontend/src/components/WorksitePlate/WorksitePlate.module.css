@@ -1,0 +1,8 @@
+/* Intrinsic image dimensions reserve space before the vector is decoded. */
+.plate {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  aspect-ratio: 620 / 520;
+  object-fit: cover;
+}

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -35,10 +35,10 @@ vi.mock('../../auth/AuthContext', async (importOriginal) => ({
 
 const apiError = (message, extra = {}) => Object.assign(new Error(message), extra);
 
-const setup = () => {
+const setup = (url = '/signup') => {
   const user = userEvent.setup();
   render(
-    <MemoryRouter initialEntries={['/signup']}>
+    <MemoryRouter initialEntries={[url]}>
       <Routes>
         <Route path="/signup" element={<Signup />} />
         <Route path="/dashboard" element={<p>DASHBOARD</p>} />
@@ -73,6 +73,22 @@ beforeEach(() => {
 });
 
 describe('Signup', () => {
+  it('opens the two-step contractor form directly from the post-a-job link', () => {
+    setup('/signup?role=contractor');
+    expect(screen.getByRole('button', { name: 'Contractor' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('Company Name')).toBeInTheDocument();
+    expect(screen.getByText('Step 1 of 2')).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: 'Registration progress' })).getAllByRole('listitem')).toHaveLength(2);
+  });
+
+  it('does not let an unknown role change the default three-step laborer form', () => {
+    setup('/signup?role=admin');
+    expect(screen.getByRole('button', { name: 'Laborer' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('Name')).toBeInTheDocument();
+    expect(screen.getByText('Step 1 of 3')).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: 'Registration progress' })).getAllByRole('listitem')).toHaveLength(3);
+  });
+
   it('explains what happens to the Aadhaar number, next to the field that asks for it', async () => {
     const user = setup();
     await user.type(screen.getByLabelText('Email'), 'ravi@example.com');

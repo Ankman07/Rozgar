@@ -3,7 +3,8 @@ import styles from './inputs.module.css';
 // Renders a labelled <input>, <select> (when `options` is given) or <textarea> (when `multiline` is set).
 // `hint` is a short help line under the field; `error` is a validation message shown beside it.
 const Inputs = ({ label, id, options, multiline = false, placeholder, hint, error, ...rest }) => {
-  const shared = { id, name: id, 'aria-invalid': error ? true : undefined, ...rest };
+  const describedBy = [rest['aria-describedby'], hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ');
+  const shared = { id, name: id, 'aria-invalid': error ? true : undefined, ...rest, 'aria-describedby': describedBy || undefined };
 
   let field;
   if (options) {
@@ -27,9 +28,9 @@ const Inputs = ({ label, id, options, multiline = false, placeholder, hint, erro
     <div className={styles.group}>
       <label htmlFor={id}>{label}</label>
       {field}
-      {hint && <small className={styles.hint}>{hint}</small>}
+      {hint && <small id={`${id}-hint`} className={styles.hint}>{hint}</small>}
       {error && (
-        <small role="alert" className={styles.error}>
+        <small role="alert" id={`${id}-error`} className={styles.error}>
           {error}
         </small>
       )}

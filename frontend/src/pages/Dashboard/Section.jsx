@@ -81,12 +81,12 @@ const CARD_TYPES = {
 
 const Section = ({ section }) => (
   <div>
-    <h2 className={styles.sectionTitle}>{section.title}</h2>
+    <h1 className={styles.sectionTitle}>{section.title}</h1>
     {section.cards.map((card) => {
       const Body = CARD_TYPES[card.type];
       return (
         <div key={card.title} className={styles.card}>
-          <h3>{card.title}</h3>
+          <h2>{card.title}</h2>
           <Body card={card} />
         </div>
       );

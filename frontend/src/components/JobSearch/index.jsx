@@ -138,40 +138,50 @@ const JobSearch = ({ renderAction }) => {
 
   const jobs = result?.data ?? [];
   const pastEnd = result && result.data.length === 0 && result.total > 0;
+  const activeRefinements = [draft.skill, draft.minPay, draft.maxPay, period, sort].filter(Boolean).length;
+  // A shared URL with an advanced filter should show that control the first time the page opens.
+  const [expanded, setExpanded] = useState(() => activeRefinements > 0);
 
   return (
     <div>
-      <form className={styles.filters} onSubmit={(e) => e.preventDefault()}>
-        <Inputs label="Search:" id="q" type="search" placeholder="e.g. welder" value={draft.q} onChange={onText} />
-        <Inputs label="Location:" id="location" type="text" placeholder="e.g. Pune" value={draft.location} onChange={onText} />
-        <Inputs
-          label="Skills (comma-separated, all needed):"
-          id="skill"
-          type="text"
-          placeholder="e.g. welding, steel fixing"
-          value={draft.skill}
-          onChange={onText}
-        />
-        <Inputs label="Pay from:" id="minPay" type="number" min="0" value={draft.minPay} onChange={onText} />
-        <Inputs label="Pay up to:" id="maxPay" type="number" min="0" value={draft.maxPay} onChange={onText} />
-        <Inputs
-          label="Pay period:"
-          id="period"
-          options={PERIODS}
-          placeholder="Any"
-          value={period}
-          onChange={(e) => update({ period: e.target.value })}
-        />
-        <div className={styles.group}>
-          <label htmlFor="sort">Sort by:</label>
-          <select id="sort" name="sort" value={sort === 'relevance' ? '' : sort} onChange={(e) => update({ sort: e.target.value })}>
-            <option value="">{draft.q ? 'Best match' : 'Newest'}</option>
-            {draft.q && <option value="newest">Newest</option>}
-            <option value="payHigh" disabled={!period}>
-              Highest pay{period ? '' : ' (choose a pay period)'}
-            </option>
-          </select>
+      <form role="search" aria-label="Job search" className={styles.filters} onSubmit={(e) => e.preventDefault()}>
+        <div className={styles.primaryFields}>
+          <Inputs label="Search:" id="q" type="search" placeholder="e.g. welder" value={draft.q} onChange={onText} />
+          <Inputs label="Location:" id="location" type="text" placeholder="e.g. Pune" value={draft.location} onChange={onText} />
         </div>
+        <details open={expanded} onToggle={(event) => setExpanded(event.currentTarget.open)} className={styles.refine}>
+          <summary>Filters and sort <span>{activeRefinements ? `${activeRefinements} active` : 'Skills, pay & order'}</span></summary>
+          <div className={styles.extra}>
+            <Inputs
+              label="Skills (comma-separated, all needed):"
+              id="skill"
+              type="text"
+              placeholder="e.g. welding, steel fixing"
+              value={draft.skill}
+              onChange={onText}
+            />
+            <Inputs label="Pay from:" id="minPay" type="number" min="0" value={draft.minPay} onChange={onText} />
+            <Inputs label="Pay up to:" id="maxPay" type="number" min="0" value={draft.maxPay} onChange={onText} />
+            <Inputs
+              label="Pay period:"
+              id="period"
+              options={PERIODS}
+              placeholder="Any"
+              value={period}
+              onChange={(e) => update({ period: e.target.value })}
+            />
+            <div className={styles.group}>
+              <label htmlFor="sort">Sort by:</label>
+              <select id="sort" name="sort" value={sort === 'relevance' ? '' : sort} onChange={(e) => update({ sort: e.target.value })}>
+                <option value="">{draft.q ? 'Best match' : 'Newest'}</option>
+                {draft.q && <option value="newest">Newest</option>}
+                <option value="payHigh" disabled={!period}>
+                  Highest pay{period ? '' : ' (choose a pay period)'}
+                </option>
+              </select>
+            </div>
+          </div>
+        </details>
       </form>
 
       {error && (
@@ -194,7 +204,7 @@ const JobSearch = ({ renderAction }) => {
         {loading ? 'Searching...' : result && `${result.total} ${result.total === 1 ? 'job' : 'jobs'} found`}
       </div>
 
-      {!loading && !error && jobs.length === 0 && !pastEnd && <p className={styles.muted}>No jobs match your search.</p>}
+      {!loading && !error && !limited && jobs.length === 0 && !pastEnd && <p className={styles.empty}>No jobs match your search.</p>}
       {!loading && pastEnd && (
         <p className={styles.muted}>
           There are no jobs on page {page}. <Button small variant="secondary" onClick={() => goToPage(1)}>Go to page 1</Button>
@@ -205,10 +215,12 @@ const JobSearch = ({ renderAction }) => {
         {jobs.map((job) => (
           <li key={job._id} className={styles.item}>
             <div>
-              <strong>{job.title}</strong>
-              {job.postedBy?.companyName && ` - ${job.postedBy.companyName}`}
+              {job.postedBy?.companyName && <div className={styles.company}>{job.postedBy.companyName}</div>}
+              <strong className={styles.title}>{job.title}</strong>
               <div className={styles.meta}>
-                {[job.location, formatPay(job.pay), job.skills?.length ? job.skills.join(', ') : ''].filter(Boolean).join(' | ')}
+                {job.location && <span>{job.location}</span>}
+                {job.pay && <span>{formatPay(job.pay)}</span>}
+                {job.skills?.length > 0 && <span>{job.skills.join(', ')}</span>}
               </div>
               <div className={styles.description}>{job.description}</div>
             </div>

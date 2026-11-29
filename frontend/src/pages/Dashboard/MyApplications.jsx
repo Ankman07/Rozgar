@@ -20,11 +20,11 @@ const MyApplications = () => {
 
   return (
     <div>
-      <h2 className={styles.sectionTitle}>Job Application Tracking</h2>
+      <h1 className={styles.sectionTitle}>Job Application Tracking</h1>
       {error && <div className={styles.error}>{error}</div>}
 
       <div className={styles.card}>
-        <h3>Your Applications</h3>
+        <h2>Your Applications</h2>
         {loading ? (
           <p className={styles.muted}>Loading...</p>
         ) : list.length === 0 ? (

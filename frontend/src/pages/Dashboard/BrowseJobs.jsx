@@ -22,7 +22,7 @@ const BrowseJobs = () => {
 
   return (
     <div>
-      <h2 className={styles.sectionTitle}>Browse Jobs</h2>
+      <h1 className={styles.sectionTitle}>Browse Jobs</h1>
       {status && <div className={status.type === 'error' ? styles.error : styles.success}>{status.message}</div>}
 
       <div className={styles.card}>

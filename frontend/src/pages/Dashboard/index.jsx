@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
 import Header from '../../layout/Header';
 import Navbar from '../../layout/Navbar';
@@ -22,9 +23,16 @@ const LIVE_SECTIONS = {
 // and contractors in), so there is no switching between roles.
 const Dashboard = () => {
   const { user, profile } = useAuth();
-  const [section, setSection] = useState('profile');
-
   const { role } = user;
+  const [searchParams] = useSearchParams();
+  const [section, setSection] = useState(() => {
+    // These two links only open a section already available in that role’s navigation.
+    // Neither a URL parameter nor a CTA supplies a role or bypasses ProtectedRoute.
+    const target = searchParams.get('section');
+    return (role === 'contractor' && target === 'jobs') || (role === 'laborer' && target === 'browse')
+      ? 'jobs'
+      : 'profile';
+  });
   const LiveSection = LIVE_SECTIONS[`${role}:${section}`];
   const displayName = profile?.name ?? profile?.companyName ?? user.email;
 

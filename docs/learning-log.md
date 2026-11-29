@@ -374,3 +374,15 @@ The goal is a live link that is secure, repeatable and honest about its limits. 
 
 **Interview question:** Your health check endpoint also checks that the database is reachable, and the platform restarts any instance that fails the check. What can go wrong, and what do you do instead?
 **Answer:** A database blip makes every instance fail its check at the same moment, and the platform restarts healthy processes that cannot fix the database, turning a blip into an outage. Keep the liveness check independent of the database (is the process answering?), and put the dependency check in a separate readiness endpoint that decides whether to send traffic, not whether to restart.
+
+## Frontend redesign: keep the existing work journeys (2026-11-29)
+
+**What changed and why:** A shared brand palette and a small build check replace repeated colour values. On baseline `a7ef256` the checker found 104 hex-colour occurrences across 15 source stylesheets. The goal is not just consistent screenshots: the same action, error and focus treatments should be recognizable from job search to registration to a dashboard.
+
+**How it works:** Run `npm run check:design` from `frontend`. A violation names the stylesheet, line and value; choose an existing semantic token or define a justified new role in the token sheet. Image URLs, quoted text and comments are not CSS colours. Both frontend build modes invoke the check, so the same rule applies locally and in CI. No backend migration, auth exception or production configuration change is part of the visual release.
+
+**Trade-off:** A scoped check is fast and introduces no new dependency. It will not decide whether typography is readable on a phone, guarantee contrast, or catch a link that leads to the wrong role. Pair it with the [six functional review journeys](design/decisions/046-redesign-without-changing-marketplace-contracts.md), keyboard and small-screen checks. Do not count local fixture coverage as proof that a real hosted session or notification was delivered.
+
+**Interview question:** Why keep a search filter in the URL when a component can hold its value in memory?
+
+**Answer:** A URL is part of the user's workflow. It lets another person open the same filters, survives a reload and makes Back/Forward meaningful. Restyling the form should not silently break those behaviours.

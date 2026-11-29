@@ -128,11 +128,11 @@ const JobPostings = () => {
 
   return (
     <div>
-      <h2 className={styles.sectionTitle}>Job Posting</h2>
+      <h1 className={styles.sectionTitle}>Job Posting</h1>
       {error && <div className={styles.error}>{error}</div>}
 
       <div className={styles.card}>
-        <h3>Create New Job Listing</h3>
+        <h2>Create New Job Listing</h2>
         <form className={styles.form} onSubmit={onSubmit}>
           <Inputs label="Job Title:" id="title" type="text" value={form.title} onChange={onChange} error={fieldErrors.title} required />
           <Inputs
@@ -172,7 +172,7 @@ const JobPostings = () => {
       </div>
 
       <div className={styles.card}>
-        <h3>Your Job Listings{paging.total > 0 && ` (${paging.total})`}</h3>
+        <h2>Your Job Listings{paging.total > 0 && ` (${paging.total})`}</h2>
         {loading ? (
           <p className={styles.muted}>Loading...</p>
         ) : jobs.length === 0 ? (

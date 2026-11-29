@@ -120,6 +120,8 @@ describe('JobSearch', () => {
     expect(screen.getByRole('status')).toHaveTextContent('You are searching a little fast');
     expect(screen.getByRole('status')).toHaveTextContent('10 seconds');
     expect(screen.getByRole('button', { name: 'Try again' })).toBeDisabled();
+    // A rate-limited request did not search any jobs. It is not an empty result.
+    expect(screen.queryByText('No jobs match your search.')).not.toBeInTheDocument();
 
     await settle(30_000); // far longer than the wait
     expect(api.requests).toHaveLength(1); // no retry loop

@@ -1,52 +1,15 @@
-.group {
-  margin-bottom: 1rem;
+.group { margin-block-end: 1rem; min-width: 0; }
+.group label { display: block; margin-block-end: .4rem; color: var(--color-text); font-size: .88rem; font-weight: 700; }
+.group input, .group select, .group textarea {
+  display: block; width: 100%; min-width: 0; min-height: 46px; padding: .68rem .84rem; border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control); background: var(--color-surface); color: var(--color-text); font: 400 1rem/1.5 var(--font-body);
+  transition: border-color var(--motion-fast) var(--ease-out), background-color var(--motion-fast);
 }
-
-.group label {
-  display: block;
-  margin-bottom: 0.5rem;
-  font-weight: 600;
-}
-
-.group input,
-.group select,
-.group textarea {
-  width: 100%;
-  padding: 0.75rem;
-  border: 1px solid var(--border-color);
-  border-radius: 4px;
-  font-size: 1rem;
-  font-family: inherit;
-  transition: border-color 0.3s ease, box-shadow 0.3s ease;
-}
-
-.group input:focus,
-.group select:focus,
-.group textarea:focus {
-  outline: none;
-  border-color: var(--primary-color);
-  box-shadow: 0 0 0 3px rgba(74, 144, 226, 0.2);
-}
-
-.group textarea {
-  height: 100px;
-  resize: vertical;
-}
-
-.hint {
-  display: block;
-  margin-top: 0.35rem;
-  color: #6c757d;
-}
-
-.error {
-  display: block;
-  margin-top: 0.35rem;
-  color: #721c24;
-}
-
-.group input[aria-invalid='true'],
-.group select[aria-invalid='true'],
-.group textarea[aria-invalid='true'] {
-  border-color: #dc3545;
-}
+.group input::placeholder, .group textarea::placeholder { color: var(--color-text-muted); opacity: .94; }
+.group :is(input,select,textarea):focus-visible { border-color: var(--color-focus); }
+.group :is(input,select,textarea):disabled { background-color: var(--color-surface-muted); }
+.group textarea { min-height: 100px; resize: vertical; }
+.hint, .error { display: block; margin-block-start: .36rem; font-size: .85rem; }
+.hint { color: var(--color-text-muted); }
+.error { color: var(--color-error); font-weight: 700; }
+.group [aria-invalid='true'] { border: 2px solid var(--color-error); }

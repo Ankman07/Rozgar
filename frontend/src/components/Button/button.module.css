@@ -1,55 +1,15 @@
 .btn {
-  display: inline-block;
-  text-align: center;
-  padding: 0.75rem 1.5rem;
-  border: none;
-  border-radius: 4px;
-  font-size: 1rem;
-  cursor: pointer;
-  transition: background-color 0.3s ease;
+  --btn-bg: var(--color-action); --btn-fg: var(--color-on-action); --btn-line: var(--color-action); --btn-hover: var(--color-action-hover);
+  display: inline-flex; align-items: center; justify-content: center; gap: .45rem;
+  min-height: 46px; min-width: 44px; background: var(--btn-bg); border: 1px solid var(--btn-line); border-radius: var(--radius-control);
+  padding: .72rem 1.2rem; color: var(--btn-fg); font-weight: 700; line-height: 1.3; text-align: center;
+  transition: background var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out);
 }
-
-.small {
-  padding: 8px 12px;
-  font-size: 0.9rem;
-}
-
-.danger {
-  background-color: #e74c3c;
-  color: white;
-}
-
-.danger:hover {
-  background-color: #c0392b;
-}
-
-.success {
-  background-color: #2ecc71;
-  color: white;
-}
-
-.success:hover {
-  background-color: #27ae60;
-}
-
-.fullWidth {
-  width: 100%;
-}
-
-.primary {
-  background-color: var(--primary-color);
-  color: white;
-}
-
-.primary:hover {
-  background-color: var(--primary-hover);
-}
-
-.secondary {
-  background-color: #f0f0f0;
-  color: var(--text-color);
-}
-
-.secondary:hover {
-  background-color: #e0e0e0;
-}
+.btn:not(:disabled):hover { background: var(--btn-hover); }
+.btn:not(:disabled):active { transform: translateY(1px); }
+.btn:disabled { --btn-bg: var(--color-surface-muted); --btn-fg: var(--color-text-muted); --btn-line: var(--color-border); }
+.secondary { --btn-bg: var(--color-surface); --btn-fg: var(--color-text); --btn-line: var(--color-border-strong); --btn-hover: var(--color-page); }
+.danger { --btn-bg: var(--color-error-soft); --btn-fg: var(--color-error); --btn-line: var(--color-error); --btn-hover: var(--color-surface); }
+.success { --btn-bg: var(--color-success-soft); --btn-fg: var(--color-success); --btn-line: var(--color-success); --btn-hover: var(--color-surface); }
+.small { min-height: 44px; padding: .5rem .8rem; font-size: .9rem; }
+.fullWidth { width: 100%; }

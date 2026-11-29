@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import Brand from '../../components/Brand';
 import { useAuth } from '../../auth/AuthContext';
 import styles from './navbar.module.css';
 
@@ -10,7 +11,7 @@ const Navbar = ({ title = 'Rozgar', items, active, onSelect }) => {
   return (
     <aside className={styles.root}>
       <div className={styles.logo}>
-        <span className={styles.logoMark}>{title.charAt(0)}</span>
+        <Brand inverse />
         <h2>{title}</h2>
       </div>
       <nav>
@@ -20,6 +21,7 @@ const Navbar = ({ title = 'Rozgar', items, active, onSelect }) => {
               <button
                 type="button"
                 className={`${styles.link} ${active === item.key ? styles.active : ''}`}
+                aria-current={active === item.key ? 'page' : undefined}
                 onClick={() => onSelect(item.key)}
               >
                 {item.icon && <span className={styles.icon}>{item.icon}</span>}

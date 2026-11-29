@@ -1,0 +1,4 @@
+.aperture { width: 100%; overflow: hidden; position: relative; aspect-ratio: 16/9; background: var(--color-surface); border: 1px solid var(--color-border); }
+.video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.control { display: inline-flex; align-items: center; justify-content:center; gap: .44rem; position: absolute; inset-inline-end: .6rem; inset-block-end: .6rem; padding: .45rem .78rem; min-height: 44px; border: 1px solid var(--color-border-strong); background: var(--color-surface); color: var(--color-ink); font: 700 .75rem/1 var(--font-body); border-radius: 3rem; }
+.control:hover { background: var(--color-page); }

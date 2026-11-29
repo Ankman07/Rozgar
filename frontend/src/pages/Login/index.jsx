@@ -4,6 +4,7 @@ import { homeFor, useAuth } from '../../auth/AuthContext';
 import Button from '../../components/Button';
 import Inputs from '../../components/Inputs';
 import TurnstileWidget from '../../components/TurnstileWidget';
+import { AccessLayout } from '../../components/WorkPages';
 import { captchaMessage } from '../../utils/captchaMessages';
 import { useCountdown } from '../../utils/hooks/useCountdown';
 import styles from './login.module.css';
@@ -47,10 +48,12 @@ const Login = () => {
   };
 
   return (
-    <div className={styles.container}>
-      <div className={styles.header}>
+    <AccessLayout>
+      <header className={styles.header}>
+        <p className={styles.kicker}>Account access</p>
         <h1>Login</h1>
-      </div>
+        <p className={styles.intro}>Sign in to your Rozgar workspace.</p>
+      </header>
       <div className={styles.content}>
         <form onSubmit={onSubmit}>
           <Inputs label="Email" id="email" type="email" autoComplete="email" value={form.email} onChange={onChange} required />
@@ -83,7 +86,7 @@ const Login = () => {
           No account yet? <Link to="/signup">Sign up</Link>
         </div>
       </div>
-    </div>
+    </AccessLayout>
   );
 };
 
