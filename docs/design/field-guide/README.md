@@ -4,13 +4,21 @@ Rozgar helps a worker find and apply for a job and a contractor post a vacancy a
 
 ## Review in five minutes
 
-1. **Open `/` as a guest.** Follow **Find work** without signing in, or **Post a job** to enter the two-step contractor registration. The hero artwork has a keyboard-operated detail view; zoom is a different framing of the same file, not another download. In the field guide below, switching roles changes the instructions, drawing and destination together.
+1. **Open `/` as a guest.** Follow **Find work** without signing in, or **Post a job** to enter the two-step contractor registration. Use the hero's trade key to inspect the plumbing, electrical, masonry or construction work. Each close-up reframes the same artwork, not another download. In the field guide below, switching roles changes the instructions, drawing and destination together.
 2. **Open `/jobs`.** Pick a trade or open the additional filters, then remove one filter without clearing the rest. Copy the address into a new tab or use Back. The query is the source of truth. The example cards in the screenshots come from local fixtures, not current vacancies. The error, empty and loading views are distinct.
 3. **Open `/signup` and `/login`.** A worker has three registration steps, a contractor two. The existing validation, CAPTCHA and recovery messages remain in place. A new visitor can still read the board without a CAPTCHA.
 4. **As a contractor, open Job Posting.** The typeset listing preview uses the same form values as the submission: company, title, location, pay, pay period, skills and description. Typing does not publish a job. The preview opens by default on larger screens and folds away on phones; **Post Job** is still the publish action. As a worker, the dashboard retains Browse Jobs, Apply and application status.
 5. **Scroll to the assembly film.** The supplied R logo can play in its engraved frame without covering the controls. It doesn't download above the fold. When reduced motion or a supported data-saver preference is enabled, the poster stays in place unless someone chooses Play.
 
 ## Screenshots from the application
+
+### The working street
+
+The current homepage illustration shows four examples from the wide range of jobs Rozgar supports: plumbing, electrical work, masonry, and construction. The labeled key lets the reader move from the full cutaway to any detail without loading another image.
+
+[Desktop overview](working-street/home-desktop.webp) · [Phone overview](working-street/home-phone.webp) · [Four detail studies](working-street/trade-studies.webp)
+
+### Earlier checkpoints
 
 | View | Desktop | Mobile |
 | --- | --- | --- |

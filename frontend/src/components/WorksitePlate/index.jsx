@@ -1,9 +1,9 @@
 import styles from './WorksitePlate.module.css';
 
-/** Hand-drawn field illustration. Embedded CSS settles into a still within 3.4s.
+/** Hand-drawn field illustration. Embedded CSS settles into a still within 3.5s.
  * No JS timeline, font, canvas, tracking, web request to a third party, or gesture
  * is needed to see the scene. Reduced-motion users see the complete still. */
-export default function WorksitePlate({ detail = false }) {
+export default function WorksitePlate() {
   return (
     <picture className={styles.frame}>
       {/* Some browsers evaluate a referenced SVG's media queries independently. Choose the
@@ -15,9 +15,7 @@ export default function WorksitePlate({ detail = false }) {
         width="620"
         height="520"
         decoding="async"
-        alt={detail
-          ? 'Close-up of a tower crane trolley, its slings and a suspended steel beam above the roof.'
-          : 'Worksite in section: a crane lowers a saffron steel beam above three workers.'}
+        alt="Four workers share one street: a plumber opens a valve, an electrician fits a light, a mason lays brick and a construction worker guides a steel beam."
       />
     </picture>
   );

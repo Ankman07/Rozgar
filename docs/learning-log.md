@@ -420,3 +420,13 @@ The illustration's close-up now follows the suspended beam and its trolley; foca
 In the marketplace, profile facts come from the signed-in account, practice screens no longer announce invented success, and listings separate pay, location and skills. A worker sees the application receipt on the right job. A contractor who published successfully but could not refresh their list is offered another read, not another write. The [screen-by-screen walkthrough](design/field-guide/README.md#third-refinement-from-finding-work-to-getting-a-receipt) and [decision record](design/decisions/047-distinguish-confirmation-from-preview.md) explain the boundary.
 
 **Interview question:** If a POST succeeds and the next GET fails, did posting fail? **Answer:** No. Keep the confirmed mutation and retry the failed read separately. A failed refresh does not undo a successful write.
+
+## The working street: show more than construction (2026-11-29)
+
+The homepage now follows four trades across a single cutaway: a plumber turns a valve, an electrician switches on a light, a mason sets a brick and a construction worker guides a steel beam. The foreground jobs share one building instead of appearing as disconnected icons. A numbered key matches the drawing and provides four keyboard-operable close-ups. The main Find work and Post a job paths are unchanged.
+
+The camera positions are CSS translations and scaling against the drawing's own coordinates. One SVG supplies the entire scene; the animation-free counterpart is derived from the same vectors. The parent page chooses which source to load for reduced motion.
+
+**Trade-off:** The spotlight framing depends on the illustration's coordinates. Recheck tools and people in their panes whenever the artwork is recomposed. No marketplace, deployment or account code changed.
+
+**Interview question:** Why not simply turn animation off within the SVG? **Answer:** An externally embedded SVG may evaluate motion preferences differently from its parent or render before a parent-driven update. Selecting a separate static image in `<picture>` is unambiguous and still requests only one asset.
