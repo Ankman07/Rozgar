@@ -9,10 +9,17 @@ import FieldGuide from './FieldGuide';
 import styles from './home.module.css';
 
 const trades = ['Masonry', 'Welding', 'Electrical', 'Carpentry'];
+const studies = [
+  { id: 'all', label: 'Full scene', caption: 'One street, four trades' },
+  { id: 'plumbing', number: '01', label: 'Plumbing', caption: 'A valve opens and water runs' },
+  { id: 'electrical', number: '02', label: 'Electrical', caption: 'An electrician switches on a new light' },
+  { id: 'masonry', number: '03', label: 'Masonry', caption: 'A mason lays the next brick' },
+  { id: 'construction', number: '04', label: 'Construction', caption: 'A steel beam is guided into place' },
+];
 const Overline = ({ children }) => <span className={styles.eyebrow}><i aria-hidden="true" />{children}</span>;
 
 export default function Home() {
-  const [detail, setDetail] = useState(false);
+  const [study, setStudy] = useState(studies[0]);
   const { user } = useAuth();
   const dashboard = user ? homeFor(user.role) : null;
   const contractorEntry = user?.role === 'contractor' ? '/dashboard?section=jobs' : dashboard || '/signup?role=contractor';
@@ -34,9 +41,9 @@ export default function Home() {
     <main id="work-main" tabIndex="-1">
       <section className={styles.hero} aria-labelledby="hero-title">
         <div className={styles.heroCopy}>
-          <Overline>The work exchange</Overline>
-          <h1 id="hero-title">Good work.<br/><em>Within <span className={styles.signature}>reach.<svg viewBox="0 0 190 20" aria-hidden="true" preserveAspectRatio="none" focusable="false"><path d="M3 14C52 2 126 0 185 8c-55-2-130 2-182 9z"/></svg></span></em></h1>
-          <p className={styles.lead}>Browse work by trade, location and pay. Hiring? Post a job and review the people who apply.</p>
+          <div className={styles.editorialLine}><Overline>The work exchange</Overline><span aria-hidden="true" /></div>
+          <h1 id="hero-title"><span>Good work.</span><br/><em>Within <span className={styles.signature}>reach.<svg viewBox="0 0 190 20" aria-hidden="true" preserveAspectRatio="none" focusable="false"><path d="M3 14C52 2 126 0 185 8c-55-2-130 2-182 9z"/><path className={styles.inkTrace} d="M11 18C62 10 130 7 178 10"/></svg></span></em></h1>
+          <p className={styles.lead}>Find work in many trades, from plumbing to construction. Browse by location and pay, or post a job to hire.</p>
           <div className={styles.heroButtons}>
             <Link className={styles.primary} to="/jobs">Find work <FieldIcon name="arrow"/></Link>
             <Link className={styles.secondary} to={contractorEntry}>{contractorAction} <FieldIcon name="diagonal" size={17}/></Link>
@@ -45,22 +52,28 @@ export default function Home() {
         </div>
         <figure className={styles.heroArtwork}>
           <div className={styles.heroMat}>
-            <div className={`${styles.heroImage} ${detail ? styles.detail : ''}`} id="worksite-figure">
-              <WorksitePlate detail={detail} />
-              {!detail && <span className={styles.apertureTag} aria-hidden="true">STRUCTURE STUDY <i/> 01</span>}
-              {detail && <div className={styles.detailNote} aria-hidden="true">
-                <svg viewBox="0 0 620 520" preserveAspectRatio="none" focusable="false">
-                  <path d="M250 121l59-65" pathLength="1"/>
-                  <circle cx="315" cy="49" r="8"/>
-                </svg>
-                <span className={styles.detailTag}>Crane trolley</span>
-              </div>}
+            <div className={styles.folioHead} aria-hidden="true"><span>Rozgar <i /> Field atlas</span><span>Plate Nº 01</span></div>
+            <div className={styles.heroImage} data-study={study.id} id="worksite-figure">
+              <WorksitePlate />
+              {study.number && <span className={styles.apertureTag} aria-hidden="true">
+                {study.label} <i /> {study.number}
+              </span>}
             </div>
           </div>
-          <figcaption><span><b>FIG. 01</b> / {detail ? 'Beam and rigging' : 'Steel lift at dusk'}</span><i aria-hidden="true" />
-            <button type="button" aria-expanded={detail} aria-controls="worksite-figure" className={styles.lens} onClick={() => setDetail(v => !v)}>
-              <FieldIcon name={detail ? 'arrow' : 'search'} size={14}/> {detail ? 'Full worksite' : 'Detail view'}
-            </button>
+          <figcaption>
+            <div className={styles.studyCaption}><b>Trade index</b><span aria-hidden="true">/</span><span role="status">{study.caption}</span></div>
+            <div className={styles.studyKey} role="group" aria-label="Explore the trades in this illustration">
+              {studies.map((item) => <button
+                key={item.id}
+                type="button"
+                className={styles.studyButton}
+                aria-controls="worksite-figure"
+                aria-pressed={study.id === item.id}
+                onClick={() => setStudy(item)}
+              >
+                {item.number && <span aria-hidden="true">{item.number}</span>}{item.label}
+              </button>)}
+            </div>
           </figcaption>
         </figure>
       </section>
