@@ -24,6 +24,21 @@ Rozgar helps a worker find and apply for a job and a contractor post a vacancy a
 
 These are browser captures, not concept mockups. Protected views use deterministic local accounts and listings. No real employer or applicant data was needed to make them.
 
+### Third refinement: from finding work to getting a receipt
+
+| Actual screen | Desktop | Phone |
+| --- | --- | --- |
+| Worksite overview, with the registration frame | [1440px](cycle-3/home-1440.webp) | [360px](cycle-3/home-360.webp) |
+| Roof-level detail: trolley, slings and beam | [1440px](cycle-3/roof-study-1440.webp) | [360px](cycle-3/roof-study-360.webp) |
+| Job cards: pay, location, skills and the apply link | [1440px](cycle-3/job-board-1440.webp) | [360px](cycle-3/job-board-360.webp) |
+| Sign-in entrance | [1440px](cycle-3/login-1440.webp) | [360px](cycle-3/login-360.webp) |
+| Signed-in contractor account sheet (synthetic account) | [1440px](cycle-3/workspace-1440.webp) | [360px](cycle-3/workspace-360.webp) |
+| Assembly film: playing and recovering | [Elapsed playhead](cycle-3/film-playing.webp) | [Poster and Retry after a failed load](cycle-3/film-retry.webp) |
+
+The worksite detail keeps the camera on the actual lift instead of enlarging the whole scene around its center. The plate and film frame have their own drawing conventions: registration lines and a measured leader on the worksite; an elapsed ruler on the film. They are separate from the marketplace controls and do not block the primary links.
+
+**Try the functional changes:** follow the field guide's lower link to the job board with a keyboard, then return with Back. On the board, typing a search does not move focus to the heading. Follow a broken path to see the signed-out, usable recovery screen. In a signed-in workspace, a profile reads the existing account session, sample sections are marked, and the mobile Section selector can switch between tasks. Apply gives a receipt on the affected card. If posting succeeds but refreshing the listing fails, refreshing the list retries the read, not the publication. None of these checks requires creating a real user's record.
+
 ## Reproduce the checks
 
 Use the Node version required by the repository and run these from fresh terminals:

@@ -49,22 +49,58 @@ const BridgeStudy = () => (
   </svg>
 );
 
-export const AccessLayout = ({ children, signup = false }) => (
-  <div className={styles.shell}>
-    <WorkMasthead links={[{ to: '/jobs', label: 'Job board' }, signup ? { to: '/login', label: 'Login' } : { to: '/signup', label: 'Register' }]} />
-    <main className={`${styles.spread} ${signup ? styles.registration : ''}`}>
-      <aside className={styles.print} aria-label="About Rozgar">
-        <div className={styles.printIntro}>
-          <span className={styles.folio}><i aria-hidden="true" /> Rozgar field notes</span>
-          <h2>Work is a<br /><em>connection.</em></h2>
-          <p>Find the people who need your skills, or the skilled hands your next project needs.</p>
-        </div>
-        <figure className={styles.figure}>
-          <BridgeStudy />
-          <figcaption><span>Fig. 02</span> Joining the spans <span aria-hidden="true">↗</span></figcaption>
-        </figure>
-      </aside>
-      <div className={styles.formColumn}>{children}</div>
-    </main>
+const accessEdition = {
+  login: {
+    number: '01',
+    label: 'Member entrance',
+    title: 'Back to',
+    emphasis: 'the work.',
+    detail: 'Your account brings your listings, applications and updates together.',
+    caption: 'The return crossing',
+  },
+  signup: {
+    number: '02',
+    label: 'New account',
+    title: 'Make your',
+    emphasis: 'first move.',
+    detail: 'Find work as a laborer or post jobs as a contractor.',
+    caption: 'The first crossing',
+  },
+};
+
+const AccessStamp = ({ edition }) => (
+  <div className={styles.accessStamp} aria-hidden="true">
+    <svg viewBox="0 0 50 30" width="50" height="30" focusable="false">
+      <circle cx="34" cy="11" r="7" fill="var(--color-action)" />
+      <path d="M2 21h46M6 21l10-11 9 11 9-11 10 11m-33 0v5m28-5v5M7 26h8m20 0h8" fill="none" stroke="var(--color-ink)" strokeWidth="1.45" strokeLinejoin="round" />
+    </svg>
+    <span>{edition.label}</span>
+    <span className={styles.stampNumber}>{edition.number}</span>
   </div>
 );
+
+export const AccessLayout = ({ children, signup = false }) => {
+  const edition = accessEdition[signup ? 'signup' : 'login'];
+  return (
+    <div className={styles.shell}>
+      <WorkMasthead links={[{ to: '/jobs', label: 'Job board' }, signup ? { to: '/login', label: 'Login' } : { to: '/signup', label: 'Register' }]} />
+      <main className={`${styles.spread} ${signup ? styles.registration : ''}`}>
+        <aside className={styles.print} aria-label="About Rozgar">
+          <div className={styles.printIntro}>
+            <span className={styles.folio}><i aria-hidden="true" /> Rozgar field notes</span>
+            <h2>{edition.title}<br /><em>{edition.emphasis}</em></h2>
+            <p>{edition.detail}</p>
+          </div>
+          <figure className={styles.figure}>
+            <BridgeStudy />
+            <figcaption><span>Fig. {edition.number}</span> {edition.caption}<span aria-hidden="true">↗</span></figcaption>
+          </figure>
+        </aside>
+        <div className={styles.formColumn}>
+          <AccessStamp edition={edition} />
+          {children}
+        </div>
+      </main>
+    </div>
+  );
+};

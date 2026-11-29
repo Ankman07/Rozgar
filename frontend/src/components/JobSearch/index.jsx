@@ -252,15 +252,24 @@ const JobSearch = ({ renderAction }) => {
           <ul className={styles.list}>
             {settled && jobs.map((job) => (
               <li key={job._id} className={styles.item}>
-                <div>
+                <div className={styles.cardBody}>
                   {job.postedBy?.companyName && <div className={styles.company}>{job.postedBy.companyName}</div>}
                   <strong className={styles.title}>{job.title}</strong>
-                  <div className={styles.meta}>
-                    {job.location && <span>{job.location}</span>}
-                    {job.pay && <span>{formatPay(job.pay)}</span>}
-                    {job.skills?.length > 0 && <span>{job.skills.join(', ')}</span>}
-                  </div>
+                  {(job.location || job.pay) && (
+                    <dl className={styles.facts}>
+                      {job.pay && <div className={styles.pay}><dt>Pay</dt><dd>{formatPay(job.pay)}</dd></div>}
+                      {job.location && <div><dt>Location</dt><dd>{job.location}</dd></div>}
+                    </dl>
+                  )}
                   <div className={styles.description}>{job.description}</div>
+                  {job.skills?.length > 0 && (
+                    <div className={styles.skills}>
+                      <span aria-hidden="true">Skills</span>
+                      <ul aria-label="Skills" role="list">
+                        {job.skills.map((skill, index) => <li key={index}>{skill}</li>)}
+                      </ul>
+                    </div>
+                  )}
                 </div>
                 {renderAction && <div className={styles.action}>{renderAction(job)}</div>}
               </li>

@@ -50,9 +50,9 @@ const Login = () => {
   return (
     <AccessLayout>
       <header className={styles.header}>
-        <p className={styles.kicker}>Account access</p>
+        <p className={styles.kicker}>Member entrance</p>
         <h1>Login</h1>
-        <p className={styles.intro}>Sign in to your Rozgar workspace.</p>
+        <p className={styles.intro}>Sign in to pick up where you left off.</p>
       </header>
       <div className={styles.content}>
         <form onSubmit={onSubmit}>

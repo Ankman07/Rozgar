@@ -17,17 +17,23 @@ it('keeps the artwork detail control keyboard-operable without replacing the ima
   const image = within(frame).getByRole('img', { name: /worksite/i });
   const source = image.getAttribute('src');
 
-  expect(detail).toHaveAttribute('aria-pressed', 'false');
+  expect(detail).toHaveAttribute('aria-expanded', 'false');
   detail.focus();
   await user.keyboard('{Enter}');
+  expect(screen.getByRole('button', { name: 'Full worksite' })).toBe(detail);
   expect(detail).toHaveFocus();
-  expect(detail).toHaveAttribute('aria-pressed', 'true');
+  expect(detail).toHaveAttribute('aria-expanded', 'true');
+  expect(within(frame).getByRole('img', { name: /crane trolley.*suspended steel beam/i })).toBe(image);
+  expect(within(frame).getByText('Crane trolley')).toBeVisible();
   expect(image).toHaveAttribute('src', source);
   expect(work).toHaveAttribute('href', '/jobs');
   expect(hire).toHaveAttribute('href', '/signup?role=contractor');
 
   await user.keyboard(' ');
-  expect(detail).toHaveAttribute('aria-pressed', 'false');
+  expect(screen.getByRole('button', { name: 'Detail view' })).toBe(detail);
+  expect(detail).toHaveAttribute('aria-expanded', 'false');
+  expect(within(frame).queryByText('Crane trolley')).not.toBeInTheDocument();
+  expect(image).toHaveAccessibleName(/three workers/i);
 });
 
 it('lets a keyboard user switch field guides and reach the correct public action', async () => {

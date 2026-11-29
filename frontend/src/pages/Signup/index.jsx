@@ -152,9 +152,9 @@ const Signup = () => {
   return (
     <AccessLayout signup>
       <header className={styles.header}>
-        <p className={styles.kicker}>Account setup</p>
+        <p className={styles.kicker}>New account</p>
         <h1>Registration Portal</h1>
-        <p className={styles.intro}>A unified platform for laborers and contractors</p>
+        <p className={styles.intro}>Choose Laborer to find work or Contractor to post jobs.</p>
       </header>
       <div className={styles.content}>
         {/* The live site is a public portfolio demo, and this form asks for an Aadhaar number and a PAN. */}

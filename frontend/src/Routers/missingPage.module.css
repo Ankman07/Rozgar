@@ -1,0 +1,10 @@
+.page { min-height:100vh; color:var(--color-text); background:var(--color-page); }
+.print { width:min(100% - 2rem, 45rem); margin:clamp(2.5rem,10vh,8rem) auto; border-block-start:2px solid var(--color-ink); padding-block:1.15rem 3rem; }
+.print .code { color:var(--color-teal); font:650 .76rem/1.65 var(--font-mono); text-transform:uppercase; letter-spacing:.09em; }
+.code span { margin-inline:.4rem; }
+.print h1 { color:var(--color-ink); font:650 clamp(2.5rem,7vw,4.7rem)/1.05 var(--font-display); letter-spacing:-.05em; margin:.65em 0 .2em; }
+.print p { max-width:48ch; line-height:1.6; }
+.actions { display:flex; flex-wrap:wrap; align-items:center; gap:.55rem 1.25rem; margin-block-start:1.6rem; }
+.actions a { min-height:44px; display:inline-flex; align-items:center; justify-content:center; gap:.65rem; }
+.actions a:first-child { background:var(--color-ink); color:var(--color-page); padding:.55rem 1rem; border-radius:.2rem; text-decoration:none; font-weight:650; }
+.actions a:first-child:hover { text-decoration:underline; }

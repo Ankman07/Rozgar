@@ -1,0 +1,39 @@
+.fields {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.application { min-inline-size: 0; }
+.cardStatus {
+  max-inline-size: 18ch;
+  margin: .4rem 0 0;
+  color: var(--color-text-muted);
+  font-size: .875rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.cardStatus:empty, .publishStatus:empty { margin: 0; }
+.cardStatus.applied { color: var(--color-success); }
+.cardStatus.error { color: var(--color-error); }
+
+.publishStatus {
+  margin-block-start: .7rem;
+  color: var(--color-text-muted);
+}
+.publishStatus p { margin: 0; }
+.receipt {
+  display: grid;
+  gap: .15rem;
+  padding: .65rem .85rem;
+  border-inline-start: 2px solid var(--color-success);
+  background: var(--color-success-soft);
+  color: var(--color-success);
+  overflow-wrap: anywhere;
+}
+.refreshRetry { margin-block-end: .75rem; }
+
+@media (max-width: 768px) {
+  .cardStatus { max-inline-size: none; }
+}

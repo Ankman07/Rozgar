@@ -1,11 +1,12 @@
 import { Link } from 'react-router-dom';
 import Brand from '../../components/Brand';
+import FieldIcon from '../../components/FieldIcon';
 import { useAuth } from '../../auth/AuthContext';
 import styles from './navbar.module.css';
 
 // Sidebar shared by the dashboard and admin panel. Items are { key, label, icon? }.
 // The bottom block shows who is logged in with a Logout button, or Login and Signup links when nobody is.
-const Navbar = ({ title = 'Rozgar', items, active, onSelect }) => {
+const Navbar = ({ title = 'Workspace', items, active, onSelect }) => {
   const { user, logout } = useAuth();
 
   return (
@@ -14,7 +15,13 @@ const Navbar = ({ title = 'Rozgar', items, active, onSelect }) => {
         <Brand inverse />
         <h2>{title}</h2>
       </div>
-      <nav>
+      <nav aria-label="Workspace sections">
+        <label className={styles.chooser}>
+          <span>Section</span>
+          <select value={active} onChange={(event) => onSelect(event.target.value)}>
+            {items.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
+          </select>
+        </label>
         <ul>
           {items.map((item) => (
             <li key={item.key}>
@@ -24,7 +31,7 @@ const Navbar = ({ title = 'Rozgar', items, active, onSelect }) => {
                 aria-current={active === item.key ? 'page' : undefined}
                 onClick={() => onSelect(item.key)}
               >
-                {item.icon && <span className={styles.icon}>{item.icon}</span>}
+                <FieldIcon className={styles.icon} name={item.key === 'notifications' ? 'bell' : item.key} size={19} />
                 {item.label}
               </button>
             </li>

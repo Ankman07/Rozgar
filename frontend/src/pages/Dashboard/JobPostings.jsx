@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import Button from '../../components/Button';
 import Inputs from '../../components/Inputs';
@@ -7,6 +7,7 @@ import { formatPay, splitSkills } from '../../utils/helpers/jobs';
 import ListingProof from './ListingProof';
 import proofStyles from './listingProof.module.css';
 import styles from './dashboard.module.css';
+import transactionStyles from './transaction.module.css';
 
 const EMPTY_FORM = { title: '', description: '', skills: '', payMin: '', payMax: '', payPeriod: 'day', location: '' };
 const PAGE_SIZE = 10;
@@ -32,11 +33,20 @@ const JobPostings = () => {
   const [fieldErrors, setFieldErrors] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [submitError, setSubmitError] = useState('');
+  const [posting, setPosting] = useState(false);
+  const [postedTitle, setPostedTitle] = useState(null);
+  const [refreshState, setRefreshState] = useState(null);
+  const publishing = useRef(false);
+  const listRequest = useRef(0);
+  const refreshController = useRef(null);
 
   // Read: one page of this contractor's jobs. status=all is honoured because the logged-in contractor owns the
   // list; without it the API would return open jobs only.
   const loadPage = async (page, { signal } = {}) => {
+    const request = ++listRequest.current;
     const result = await contractorJobs(user.profile, { status: 'all', page, limit: PAGE_SIZE }, { signal });
+    if (signal?.aborted || request !== listRequest.current) return result;
     setJobs(result.data);
     setPaging({ page: result.page, totalPages: result.totalPages, total: result.total });
     return result;
@@ -51,7 +61,10 @@ const JobPostings = () => {
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      refreshController.current?.abort();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user.profile]);
 
@@ -86,26 +99,47 @@ const JobPostings = () => {
     return payload;
   };
 
-  // Create: POST the form (the API sets the owner from the login), then show page 1 again, where the newest job
-  // is. The reply carries only the contractor's id, so reloading is how the new job gets its populated company name.
+  // Reload page 1 after publishing. A failed read must not be reported as a failed write.
+  const refreshListings = async () => {
+    refreshController.current?.abort();
+    const controller = new AbortController();
+    refreshController.current = controller;
+    setRefreshState('loading');
+    try {
+      await loadPage(1, { signal: controller.signal });
+      if (!controller.signal.aborted) setRefreshState(null);
+    } catch {
+      if (!controller.signal.aborted) setRefreshState('failed');
+    }
+  };
+
+  // Create: the API sets the owner from the login. Confirm only after the write responds.
   const onSubmit = async (e) => {
     e.preventDefault();
-    setError('');
+    if (publishing.current) return;
+    setSubmitError('');
     setFieldErrors({});
     const payload = toPayload();
     if (!payload) return;
 
+    publishing.current = true;
+    setPosting(true);
+    setPostedTitle(null);
     try {
-      await jobsApi.create(payload);
-      await loadPage(1);
+      const created = await jobsApi.create(payload);
+      setPostedTitle(created?.title || payload.title);
       setForm(EMPTY_FORM);
+      void refreshListings();
     } catch (err) {
       if (err.details?.length) {
         // Show the API's complaints beside the fields they belong to.
         setFieldErrors(Object.fromEntries(err.details.map(({ field, message }) => [toFormField(field), message])));
       } else {
-        setError(err.message);
+        setSubmitError(err.status ? err.message : 'Could not confirm your listing. Check Your Job Listings before posting again.');
       }
+    } finally {
+      publishing.current = false;
+      setPosting(false);
     }
   };
 
@@ -131,12 +165,12 @@ const JobPostings = () => {
   return (
     <div>
       <h1 className={styles.sectionTitle}>Job Posting</h1>
-      {error && <div className={styles.error}>{error}</div>}
+      {error && <div role="alert" className={styles.error}>{error}</div>}
 
       <div className={styles.card}>
         <h2>Create New Job Listing</h2>
         <form className={proofStyles.compose} onSubmit={onSubmit}>
-          <div className={proofStyles.fields}>
+          <fieldset disabled={posting} className={`${proofStyles.fields} ${transactionStyles.fields}`}>
           <Inputs label="Job Title:" id="title" type="text" value={form.title} onChange={onChange} error={fieldErrors.title} required />
           <Inputs
             label="Job Description:"
@@ -168,20 +202,37 @@ const JobPostings = () => {
             error={fieldErrors.payPeriod}
           />
           <Inputs label="Location:" id="location" type="text" value={form.location} onChange={onChange} error={fieldErrors.location} />
-          </div>
+          </fieldset>
           <ListingProof draft={form} company={profile?.companyName} />
           <div className={proofStyles.publish}>
-            <Button type="submit">Post Job</Button>
+            {submitError && <p role="alert" className={styles.error}>{submitError}</p>}
+            <Button type="submit" disabled={posting}>{posting ? 'Posting…' : 'Post Job'}</Button>
+            <div role="status" className={transactionStyles.publishStatus}>
+              {posting ? (
+                <p>Sending your listing…</p>
+              ) : postedTitle && (
+                <p className={transactionStyles.receipt}><strong>Job posted</strong><span>{postedTitle}</span></p>
+              )}
+            </div>
           </div>
         </form>
       </div>
 
       <div className={styles.card}>
         <h2>Your Job Listings{paging.total > 0 && ` (${paging.total})`}</h2>
+        <div role="status">
+          {refreshState === 'loading' && <p className={styles.muted}>Refreshing your listings…</p>}
+          {refreshState === 'failed' && <p>Your job was posted, but this list couldn’t refresh.</p>}
+        </div>
+        {refreshState === 'failed' && (
+          <div className={transactionStyles.refreshRetry}>
+            <Button small variant="secondary" onClick={refreshListings}>Refresh listings</Button>
+          </div>
+        )}
         {loading ? (
           <p className={styles.muted}>Loading...</p>
         ) : jobs.length === 0 ? (
-          <p className={styles.muted}>No jobs posted yet.</p>
+          !refreshState && <p className={styles.muted}>No jobs posted yet.</p>
         ) : (
           <ul className={styles.plainList}>
             {jobs.map((job) => (
@@ -194,10 +245,10 @@ const JobPostings = () => {
                   {job.status === 'closed' && ' [closed]'}
                 </span>
                 <span className={styles.actions}>
-                  <Button small variant="secondary" onClick={() => toggleStatus(job)}>
+                  <Button small variant="secondary" disabled={refreshState === 'loading'} onClick={() => toggleStatus(job)}>
                     {job.status === 'open' ? 'Close' : 'Reopen'}
                   </Button>
-                  <Button small variant="danger" onClick={() => remove(job)}>
+                  <Button small variant="danger" disabled={refreshState === 'loading'} onClick={() => remove(job)}>
                     Delete
                   </Button>
                 </span>
@@ -207,13 +258,13 @@ const JobPostings = () => {
         )}
         {paging.totalPages > 1 && (
           <div className={styles.actions}>
-            <Button small variant="secondary" disabled={paging.page <= 1} onClick={() => goToPage(paging.page - 1)}>
+            <Button small variant="secondary" disabled={paging.page <= 1 || refreshState === 'loading'} onClick={() => goToPage(paging.page - 1)}>
               Previous
             </Button>
             <span>
               Page {paging.page} of {paging.totalPages}
             </span>
-            <Button small variant="secondary" disabled={paging.page >= paging.totalPages} onClick={() => goToPage(paging.page + 1)}>
+            <Button small variant="secondary" disabled={paging.page >= paging.totalPages || refreshState === 'loading'} onClick={() => goToPage(paging.page + 1)}>
               Next
             </Button>
           </div>

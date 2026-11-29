@@ -410,3 +410,13 @@ Browser review revealed that removing a filter also removed the focused button. 
 **Trade-off:** The proof shows what the form currently contains, not what the server will accept. The original submit validation remains authoritative. A local review of sample listings should never be described as a production post.
 
 **Interview question:** Why use the same values for the form and the preview? **Answer:** Deriving the preview prevents the two from disagreeing, and keeps an editing operation separate from the network request that publishes it.
+
+## Third frontend refinement: critique the working product before changing it (2026-11-29)
+
+Six reviews started from the second design, with code changes held until all six had written critiques. The biggest usability failure was easy to miss from the top of a page: following the field guide on a phone could open the job board more than a screen below its heading. The router now separately handles a new page, Back, and edits to search parameters. An unrecognized client-side path offers useful exits rather than rendering nothing.
+
+The illustration's close-up now follows the suspended beam and its trolley; focal coordinates avoid cropping the very feature its caption describes. Drafting marks on the plate and an elapsed scale on the film make these controls easier to read. The film distinguishes waiting, paused, playing and failed states. A visitor can retry a failed load, and loading an offscreen video no longer spends its reveal. No new fonts, media downloads or animation libraries were introduced by these refinements.
+
+In the marketplace, profile facts come from the signed-in account, practice screens no longer announce invented success, and listings separate pay, location and skills. A worker sees the application receipt on the right job. A contractor who published successfully but could not refresh their list is offered another read, not another write. The [screen-by-screen walkthrough](design/field-guide/README.md#third-refinement-from-finding-work-to-getting-a-receipt) and [decision record](design/decisions/047-distinguish-confirmation-from-preview.md) explain the boundary.
+
+**Interview question:** If a POST succeeds and the next GET fails, did posting fail? **Answer:** No. Keep the confirmed mutation and retry the failed read separately. A failed refresh does not undo a successful write.

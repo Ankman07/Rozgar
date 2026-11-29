@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -51,6 +51,31 @@ afterEach(() => vi.useRealTimers());
 const settle = (ms) => act(async () => vi.advanceTimersByTime(ms));
 
 describe('JobSearch', () => {
+  it('labels published job facts and never invents missing pay, location or skills', async () => {
+    setup();
+    const result = page('Site electrician', 'First-year apprentice');
+    Object.assign(result.data[0], {
+      pay: { min: 850, max: 1050, period: 'day' },
+      skills: ['Wiring', 'Control panel maintenance'],
+    });
+    delete result.data[1].location;
+    await act(async () => api.requests[0].resolve(result));
+
+    const paid = screen.getByText('Site electrician').closest('li');
+    const facts = within(paid);
+    expect(facts.getByText('Pay').tagName).toBe('DT');
+    expect(facts.getByText('850-1050 per day').tagName).toBe('DD');
+    expect(facts.getByText('Location').tagName).toBe('DT');
+    expect(facts.getByText('Pune').tagName).toBe('DD');
+    expect(within(facts.getByRole('list', { name: 'Skills' })).getAllByRole('listitem')).toHaveLength(2);
+    expect(facts.getByText('Control panel maintenance')).toBeInTheDocument();
+
+    const noFacts = within(screen.getByText('First-year apprentice').closest('li'));
+    expect(noFacts.queryByText('Pay')).not.toBeInTheDocument();
+    expect(noFacts.queryByText('Location')).not.toBeInTheDocument();
+    expect(noFacts.queryByRole('list', { name: 'Skills' })).not.toBeInTheDocument();
+  });
+
   it('a trade shortcut keeps a pending location and sends one new search', async () => {
     const user = setup('/jobs?page=3');
     await act(async () => api.requests[0].resolve(page()));

@@ -44,14 +44,22 @@ export default function Home() {
           <div className={styles.browseNote}><span className={styles.cross} aria-hidden="true">+</span> No account needed to browse jobs.</div>
         </div>
         <figure className={styles.heroArtwork}>
-          <div className={`${styles.heroImage} ${detail ? styles.detail : ''}`} id="worksite-figure">
-            <WorksitePlate />
-            <span className={styles.apertureTag} aria-hidden="true">STRUCTURE STUDY <i/> 01</span>
-            {detail && <span className={styles.detailTag}>Close-up: beam and deck</span>}
+          <div className={styles.heroMat}>
+            <div className={`${styles.heroImage} ${detail ? styles.detail : ''}`} id="worksite-figure">
+              <WorksitePlate detail={detail} />
+              {!detail && <span className={styles.apertureTag} aria-hidden="true">STRUCTURE STUDY <i/> 01</span>}
+              {detail && <div className={styles.detailNote} aria-hidden="true">
+                <svg viewBox="0 0 620 520" preserveAspectRatio="none" focusable="false">
+                  <path d="M250 121l59-65" pathLength="1"/>
+                  <circle cx="315" cy="49" r="8"/>
+                </svg>
+                <span className={styles.detailTag}>Crane trolley</span>
+              </div>}
+            </div>
           </div>
-          <figcaption><span><b>FIG. 01</b> / The worksite</span><i aria-hidden="true" />
-            <button type="button" aria-pressed={detail} aria-controls="worksite-figure" className={styles.lens} onClick={() => setDetail(v => !v)}>
-              <FieldIcon name="search" size={14}/> Detail view
+          <figcaption><span><b>FIG. 01</b> / {detail ? 'Beam and rigging' : 'Steel lift at dusk'}</span><i aria-hidden="true" />
+            <button type="button" aria-expanded={detail} aria-controls="worksite-figure" className={styles.lens} onClick={() => setDetail(v => !v)}>
+              <FieldIcon name={detail ? 'arrow' : 'search'} size={14}/> {detail ? 'Full worksite' : 'Detail view'}
             </button>
           </figcaption>
         </figure>

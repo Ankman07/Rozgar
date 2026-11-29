@@ -26,7 +26,11 @@ function viewport({ reducedMotion = false, reducedData = false, saveData = false
   });
   Object.defineProperty(navigator, 'connection', { configurable: true, value: connection });
 
-  return { motion, enter: () => act(() => notify([{ isIntersecting: true }])), leave: () => act(() => notify([{ isIntersecting: false }])) };
+  return {
+    motion,
+    enter: () => act(() => notify([{ isIntersecting: true, intersectionRatio: 1 }])),
+    leave: () => act(() => notify([{ isIntersecting: false, intersectionRatio: 0 }])),
+  };
 }
 
 function film() {
@@ -42,12 +46,14 @@ function expectStill(video) {
 describe('BrandFilm', () => {
   let play;
   let pause;
+  let load;
   let originalConnection;
 
   beforeEach(() => {
     originalConnection = Object.getOwnPropertyDescriptor(navigator, 'connection');
     play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
     pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+    load = vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
   });
 
   afterEach(() => {
@@ -104,7 +110,7 @@ describe('BrandFilm', () => {
     const video = film();
     view.enter();
     fireEvent.loadedData(video);
-    fireEvent.play(video);
+    fireEvent.playing(video);
     await user.click(screen.getByRole('button', { name: 'Pause film' }));
     expect(pause).toHaveBeenCalledTimes(1);
     fireEvent.pause(video);
@@ -123,12 +129,88 @@ describe('BrandFilm', () => {
     const video = film();
     view.enter();
     fireEvent.loadedData(video);
-    fireEvent.play(video);
+    fireEvent.playing(video);
 
     act(() => {
       view.motion.matches = true;
       view.motion.dispatchEvent(new Event('change'));
     });
     expect(pause).toHaveBeenCalledTimes(1);
+  });
+
+  it('announces slow loading and keeps recovery focused after a media error without automatically retrying', async () => {
+    const view = viewport();
+    const user = userEvent.setup();
+    render(<BrandFilm />);
+    const video = film();
+    view.enter();
+    expect(screen.getByRole('status')).toHaveTextContent('Film loading');
+    screen.getByRole('button', { name: 'Cancel load' }).focus();
+    fireEvent.error(video);
+    expectStill(video);
+    expect(screen.getByRole('status')).toHaveTextContent('Film unavailable');
+    expect(screen.getByRole('button', { name: 'Retry film' })).toHaveFocus();
+
+    view.leave();
+    view.enter();
+    expectStill(video);
+    await user.keyboard('{Enter}');
+    expect(video).toHaveAttribute('src', '/brand/rozgar-assembly.mp4');
+    expect(play).toHaveBeenCalledTimes(1);
+    fireEvent.playing(video);
+    expect(screen.getByRole('button', { name: 'Pause film' })).toHaveFocus();
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('defers a late response while out of view, then resumes only while automatic intent remains', async () => {
+    const view = viewport();
+    const user = userEvent.setup();
+    render(<BrandFilm />);
+    const video = film();
+    view.enter();
+    view.leave();
+    fireEvent.loadedData(video);
+    expect(play).not.toHaveBeenCalled();
+    view.enter();
+    expect(play).toHaveBeenCalledTimes(1);
+    fireEvent.playing(video);
+
+    view.leave();
+    expect(pause).toHaveBeenCalledTimes(1);
+    fireEvent.pause(video);
+    view.enter();
+    expect(play).toHaveBeenCalledTimes(2);
+    fireEvent.playing(video);
+    await user.click(screen.getByRole('button', { name: 'Pause film' }));
+    fireEvent.pause(video);
+    view.leave();
+    view.enter();
+    expect(play).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps an explicit way to play without an observer and after the browser declines playback', async () => {
+    vi.stubGlobal('IntersectionObserver', undefined);
+    play.mockRejectedValueOnce(new DOMException('Media gesture required', 'NotAllowedError'));
+    const user = userEvent.setup();
+    render(<BrandFilm />);
+    expectStill(film());
+    await user.click(screen.getByRole('button', { name: 'Play film' }));
+    await screen.findByRole('button', { name: 'Play film' });
+    await user.click(screen.getByRole('button', { name: 'Play film' }));
+    expect(play).toHaveBeenCalledTimes(2);
+  });
+
+  it('retains a still after the user cancels loading even if the old request reports ready', async () => {
+    const view = viewport();
+    const user = userEvent.setup();
+    render(<BrandFilm />);
+    view.enter();
+    await user.click(screen.getByRole('button', { name: 'Cancel load' }));
+    fireEvent.loadedData(film());
+    expectStill(film());
+    expect(play).not.toHaveBeenCalled();
+    view.leave();
+    view.enter();
+    expectStill(film());
   });
 });

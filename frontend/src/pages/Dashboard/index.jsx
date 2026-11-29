@@ -9,6 +9,7 @@ import BrowseJobs from './BrowseJobs';
 import JobPostings from './JobPostings';
 import MyApplications from './MyApplications';
 import Section from './Section';
+import AccountSheet from './AccountSheet';
 import styles from './dashboard.module.css';
 
 // Sections backed by the API. Every other section is still mock data rendered by <Section />.
@@ -39,7 +40,8 @@ const Dashboard = () => {
   return (
     <div className={styles.root}>
       <Navbar
-        items={NAV_ITEMS.map(({ key, icon, ...labels }) => ({ key, icon, label: labels[role] }))}
+        title={role === 'contractor' ? 'Contractor workspace' : 'Worker workspace'}
+        items={NAV_ITEMS.map(({ key, ...labels }) => ({ key, label: labels[role] }))}
         active={section}
         onSelect={setSection}
       />
@@ -47,7 +49,9 @@ const Dashboard = () => {
         <Header userName={displayName} onNotifications={() => setSection('notifications')} />
         <div className={styles.content}>
           {/* key remounts the section so uncontrolled form fields reset when navigating */}
-          {LiveSection ? (
+          {section === 'profile' ? (
+            <AccountSheet user={user} profile={profile} onJobs={() => setSection('jobs')} />
+          ) : LiveSection ? (
             <LiveSection />
           ) : (
             <Section key={`${role}-${section}`} section={DASHBOARD_CONTENT[role][section]} />

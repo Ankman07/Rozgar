@@ -1,6 +1,6 @@
 // End-to-end through the React router and HTTP client, entirely within jsdom.
 // Each scenario owns its synthetic API; no real identity, service or database is touched.
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
 import App from '../App';
@@ -126,7 +126,8 @@ it('contractor: validates paired pay, creates, closes/reopens, and confirms dele
   write('payMax', '850');
   write('payPeriod', 'day');
   press(/Post Job/i);
-  await screen.findByText('Fixture welder');
+  await screen.findByText('Job posted');
+  await within(screen.getByRole('heading', { name: /Your Job Listings/i }).parentElement).findByText('Fixture welder');
   expect(events.find((e) => e.method === 'POST')).toMatchObject({
     loggedIn: true,
     body: {
@@ -152,6 +153,64 @@ it('contractor: validates paired pay, creates, closes/reopens, and confirms dele
   expect(confirm).toHaveBeenCalledTimes(2);
 });
 
+it('contractor: prevents double posting and keeps a confirmed write separate from a failed refresh', async () => {
+  let respondToPost;
+  let reads = 0;
+  const events = open('contractor', '/dashboard?section=jobs', (e) => {
+    if (e.path === '/api/contractors/contractor-profile/jobs') {
+      reads += 1;
+      if (reads === 2) return json({ error: 'Temporary read failure' }, 503);
+      return json(pageOf(reads === 1 ? [] : [post]));
+    }
+    if (e.path === '/api/jobs' && e.method === 'POST') {
+      return new Promise((resolve) => { respondToPost = () => resolve(json(post, 201)); });
+    }
+  });
+  await screen.findByText(/no jobs posted/i);
+  write('title', 'Fixture welder');
+  write('description', 'Local fixture only');
+  const submit = button('Post Job');
+  const form = submit.form;
+  fireEvent.submit(form);
+  // Dispatch submit directly to exercise the guard in addition to the disabled button.
+  fireEvent.submit(form);
+  expect(button('Posting…')).toBeDisabled();
+  expect(screen.getByLabelText(/Job Title/)).toHaveValue('Fixture welder');
+  expect(events.filter((e) => e.method === 'POST')).toHaveLength(1);
+  respondToPost();
+  expect(await screen.findByText('Job posted')).toBeInTheDocument();
+  expect(screen.getByLabelText(/Job Title/)).toHaveValue('');
+  const refresh = await screen.findByRole('button', { name: 'Refresh listings' });
+  expect(screen.queryByText(/no jobs posted/i)).not.toBeInTheDocument();
+  fireEvent.click(refresh);
+  const listings = screen.getByRole('heading', { name: /Your Job Listings/i }).parentElement;
+  await within(listings).findByText('Fixture welder');
+  expect(reads).toBe(3);
+  expect(events.filter((e) => e.method === 'POST')).toHaveLength(1);
+});
+
+it('contractor: retains the draft and shows field errors if the write is rejected', async () => {
+  let reads = 0;
+  open('contractor', '/dashboard?section=jobs', (e) => {
+    if (e.path === '/api/contractors/contractor-profile/jobs') {
+      reads += 1;
+      return json(pageOf([]));
+    }
+    if (e.path === '/api/jobs' && e.method === 'POST') {
+      return json({ error: 'Invalid', details: [{ field: 'title', message: 'Title is too short' }] }, 400);
+    }
+  });
+  await screen.findByText(/no jobs posted/i);
+  write('title', 'A');
+  write('description', 'Local fixture only');
+  press('Post Job');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Title is too short');
+  expect(screen.getByLabelText(/Job Title/)).toHaveValue('A');
+  expect(button('Post Job')).toBeEnabled();
+  expect(screen.queryByText('Job posted')).not.toBeInTheDocument();
+  expect(reads).toBe(1);
+});
+
 it('contractor: reads applicants from the owned job and sends accept and reject decisions with the application id', async () => {
   const events = open('contractor', '/dashboard', (e) => {
     if (e.path === '/api/contractors/contractor-profile/jobs') return json(pageOf([post]));
@@ -171,22 +230,33 @@ it('contractor: reads applicants from the owned job and sends accept and reject 
   ]);
 });
 
-it('laborer: applies using the job id, explains a duplicate, and reads the application status from their own list', async () => {
-  let applied = false;
+it('laborer: confirms each job independently, explains a prior application, and reads their application status', async () => {
+  const otherPost = { ...post, _id: 'job-2', title: 'Fixture mason' };
+  let respondToApplication;
   const events = open('laborer', '/dashboard', (e) => {
-    if (e.path === '/api/jobs' && e.method === 'GET') return json(pageOf([post]));
+    if (e.path === '/api/jobs' && e.method === 'GET') return json(pageOf([post, otherPost]));
     if (e.path === '/api/jobs/job-1/applications' && e.method === 'POST') {
-      if (applied) return json({ error: 'Duplicate application' }, 409);
-      applied = true;
-      return json(application, 201);
+      return new Promise((resolve) => { respondToApplication = () => resolve(json(application, 201)); });
     }
+    if (e.path === '/api/jobs/job-2/applications' && e.method === 'POST')
+      return json({ error: 'Duplicate application' }, 409);
     if (e.path === '/api/laborers/laborer-profile/applications') return json([application]);
   });
   fireEvent.click(await screen.findByRole('button', { name: /Browse Jobs/i }));
-  fireEvent.click(await screen.findByRole('button', { name: /^apply$/i }));
-  await screen.findByText(/Applied to .*Fixture welder/i);
-  press(/^apply$/i);
-  await screen.findByText(/already applied to .*Fixture welder/i);
+  const welder = within((await screen.findByText('Fixture welder')).closest('li'));
+  const mason = within(screen.getByText('Fixture mason').closest('li'));
+  fireEvent.click(welder.getByRole('button', { name: 'Apply' }));
+  const pending = welder.getByRole('button', { name: /Applying/ });
+  expect(pending).toBeDisabled();
+  fireEvent.click(pending);
+  expect(mason.getByRole('button', { name: 'Apply' })).toBeEnabled();
+  respondToApplication();
+  expect(await welder.findByRole('button', { name: 'Applied' })).toBeDisabled();
+  expect(welder.getByRole('status')).toHaveTextContent(/Applied to .*Fixture welder/i);
+  fireEvent.click(welder.getByRole('button', { name: 'Applied' }));
+  fireEvent.click(mason.getByRole('button', { name: 'Apply' }));
+  expect(await mason.findByRole('button', { name: 'Applied' })).toBeDisabled();
+  expect(mason.getByRole('status')).toHaveTextContent(/already applied to .*Fixture mason/i);
   press(/Applications/i);
   await screen.findByText('pending');
   expect(screen.getByText('Fixture welder')).toBeInTheDocument();
@@ -194,6 +264,24 @@ it('laborer: applies using the job id, explains a duplicate, and reads the appli
     [true, {}],
     [true, {}],
   ]);
+});
+
+it('laborer: preserves retry after a failed application without claiming success', async () => {
+  let writes = 0;
+  open('laborer', '/dashboard?section=browse', (e) => {
+    if (e.path === '/api/jobs' && e.method === 'GET') return json(pageOf([post]));
+    if (e.path === '/api/jobs/job-1/applications' && e.method === 'POST') {
+      writes += 1;
+      return writes === 1 ? json({ error: 'Please try again' }, 503) : json(application, 201);
+    }
+  });
+  const listing = within((await screen.findByText('Fixture welder')).closest('li'));
+  fireEvent.click(listing.getByRole('button', { name: 'Apply' }));
+  expect(await listing.findByText('Please try again')).toBeInTheDocument();
+  expect(listing.getByRole('button', { name: 'Apply' })).toBeEnabled();
+  fireEvent.click(listing.getByRole('button', { name: 'Apply' }));
+  expect(await listing.findByRole('button', { name: 'Applied' })).toBeDisabled();
+  expect(writes).toBe(2);
 });
 
 it('public search: preserves repeated skills, filters with no login, pagination history and first-page reset', async () => {
