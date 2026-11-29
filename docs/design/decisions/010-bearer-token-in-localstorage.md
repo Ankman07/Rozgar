@@ -3,7 +3,7 @@ Status: accepted
 Date: 2026-11-11
 
 ## Context
-After login the browser has to prove who it is on every request. The API is stateless (no sessions in memory), so a signed token (JWT, HS256, 1 hour) carries the identity. The question is where the frontend keeps it. When deployed, the frontend and the API will be on different domains.
+After login the browser has to prove who it is on every request. The API is stateless (no sessions in memory), so a signed token (JWT, HS256, 1 hour) carries the identity. The question is where the frontend keeps it. In production, the frontend and the API are on different domains.
 
 ## Decision
 The API returns the token in the JSON body. The frontend keeps it in `localStorage` (in one file, `frontend/src/auth/session.js`) and sends `Authorization: Bearer <token>`. On a 401 to a request that carried a token, the session is cleared and the user is sent to `/login`.

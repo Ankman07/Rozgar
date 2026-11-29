@@ -1,6 +1,6 @@
 # Deployment runbook
 
-How the live demo is put together, step by step, and how to take it down or roll it back. **Nothing has been deployed yet**: this is the plan prepared in Phase 8 Part A, to be carried out by the owner in the dashboards (Part B) and checked from outside afterwards (Part C).
+How the live demo is put together, step by step, and how to take it down or roll it back. **The app is deployed** on this layout: the plan was prepared in Phase 8 Part A, carried out by the owner in the dashboards (Part B) and checked from outside afterwards (Part C). The steps below stay as the runbook for redeploying or rebuilding it.
 
 Platform facts below were checked against each platform's current documentation on **2026-11-16**. Every claim is marked **verified** (read in the documentation that day) or **unverified** (from general knowledge, or not reachable). Prices, free-tier limits and menu names change often: when something in a dashboard does not match this file, trust the dashboard and fix this file.
 

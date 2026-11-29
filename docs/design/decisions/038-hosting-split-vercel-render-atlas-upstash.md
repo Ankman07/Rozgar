@@ -1,5 +1,5 @@
 # 038. A split hosting layout: Vercel, Render, Atlas, Upstash
-Status: accepted (not deployed yet)
+Status: accepted (deployed)
 Date: 2026-11-16
 
 ## Context
@@ -22,4 +22,4 @@ The goal is a live link a recruiter can open, deployed in a way that is secure, 
 - The free tiers set the limits, listed in [docs/deployment.md](../../deployment.md): a sleeping API (about a minute to wake), no backups unless enabled, a database that may have to accept connections from any address, and a Redis quota of 500,000 commands a month.
 - Four accounts to create and four sets of secrets to hold. The secrets never enter the repository or a chat ([042](042-environment-variables-not-env-files-in-production.md)).
 - Platform facts in this record come from documentation read on 2026-11-16; the ones I could not read are marked "unverified" in the runbook. Render's own documentation says free instances are not for production applications.
-- Not deployed yet: this record describes the plan and the code prepared for it.
+- Deployed on this layout in Phase 8 (Parts B and C). The record was written before the deployment, from the plan and the code prepared for it.

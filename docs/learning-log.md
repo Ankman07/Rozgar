@@ -313,7 +313,7 @@ The integration tests send real HTTP requests to the real Express app, against a
 6. *What coverage does and does not tell.* Backend coverage is 94.68% of lines by default, 96.48% with the Redis tests on. It told me true things: `server.js` is at 0% (no test starts the real server) and the Redis-backed limiter store only runs with a real Redis. It could not tell me what `models/Contractor.js` shows: its lines are 100% covered, yet when I deleted its cache hook only one test failed. The number also moved with line endings (94.68% in my working copy, 94.30% in a fresh Windows clone) with no change to the tests. So there is no gate: a threshold would reward tests that run lines without checking anything.
 7. *The deliberate breakage.* Five important checks, broken by hand one at a time, each restored with `git checkout`: the job ownership check (1 test failed), a login-only route made public (7), `postedBy` accepted from the body (7), the unique index on applications (3), and the cache version bump in one model hook (1). 5 of 5 were caught, so no test had to be added after the check. Two of them were caught by a single test, which is thin.
 8. *Why Vitest, and what would change the answer.* Both packages are native ES modules. I read the Jest documentation (30.5) on 2026-11-16: ES module support is still called experimental and needs `--experimental-vm-modules`. Vitest works with them directly, shares Vite's configuration on the frontend and has a Jest-compatible API, so the skills transfer. Jest is still the more widely listed tool. The answer would change if Jest's ESM support left experimental status, or on a team that already standardized on Jest.
-9. *What CI catches and misses.* It catches "works on my machine": a file that was never committed, a dependency that is not declared, an environment variable that exists only locally. I ran the closest local match, a fresh clone into an empty directory with `npm ci`, and it passed (backend with coverage, frontend tests and build, Redis tests), so nothing was missing or undeclared. It does not catch design mistakes, performance problems, or anything no test checks. The workflow itself has not run: nothing is pushed, and I could not run GitHub Actions locally.
+9. *What CI catches and misses.* It catches "works on my machine": a file that was never committed, a dependency that is not declared, an environment variable that exists only locally. I ran the closest local match, a fresh clone into an empty directory with `npm ci`, and it passed (backend with coverage, frontend tests and build, Redis tests), so nothing was missing or undeclared. It does not catch design mistakes, performance problems, or anything no test checks. The workflow itself had not run yet when this was written: nothing was pushed, and I could not run GitHub Actions locally. It has run on every push since.
 
 **Alternatives I considered**
 - Jest, mocked Mongoose, a shared development database, test-only flags in the app, a coverage threshold, pinning actions to commit SHAs, and end-to-end browser tests. Each is in decision records 032 to 037.
@@ -333,7 +333,7 @@ The integration tests send real HTTP requests to the real Express app, against a
 
 ## Phase 8 (Part A): Prepare for production
 
-Commits: `89d3f31`, `14fc7be`, `8bf7bec`, `38eb25e`, `ceb8be6`, `d81f12a`, `8ca8ae1`, plus the commit that added decision records 038 to 045, the architecture update, this entry and the metrics. **Nothing is deployed.** Part B (the dashboards) is the owner's; Part C (checking from outside) comes after.
+Commits: `89d3f31`, `14fc7be`, `8bf7bec`, `38eb25e`, `ceb8be6`, `d81f12a`, `8ca8ae1`, plus the commit that added decision records 038 to 045, the architecture update, this entry and the metrics. Nothing was deployed when this part was written; Part B (the dashboards, the owner's) and Part C (checking from outside) followed, see the Parts B and C entry below.
 
 **What I built**
 - `validateProductionConfig`: 20 checks on 7 variables, run first when `NODE_ENV=production`; `start:prod` (no env file); `engines` with an upper bound.
@@ -374,6 +374,20 @@ The goal is a live link that is secure, repeatable and honest about its limits. 
 
 **Interview question:** Your health check endpoint also checks that the database is reachable, and the platform restarts any instance that fails the check. What can go wrong, and what do you do instead?
 **Answer:** A database blip makes every instance fail its check at the same moment, and the platform restarts healthy processes that cannot fix the database, turning a blip into an outage. Keep the liveness check independent of the database (is the process answering?), and put the dependency check in a separate readiness endpoint that decides whether to send traffic, not whether to restart.
+
+## Phase 8 (Parts B and C): Deployed and checked from outside
+
+Done by the owner: the hosting dashboards (Vercel, Render, Atlas, Upstash) were set up, the app was deployed, the outside checks were run, and pushes to `main` now run CI on GitHub. This entry and the doc updates record that state; the details below come from the owner, not from checks run in this session.
+
+**What changed in the docs**
+- README: the demo is marked deployed (the link is still a placeholder until it is added), the CI badge is on, Phase 8 is ticked, and the lines saying nothing was pushed or deployed are gone.
+- `docs/design/architecture.md`: the deployment section is no longer "prepared, not deployed yet", and the known gaps that only existed because nothing was live (CI never ran, `TRUST_PROXY` untested) are updated.
+
+**Mistake and what it taught**
+- At the start of a later session the assistant told the owner that nothing was deployed and CI had never run, because it read that in these docs and did not check the repository's remote state or ask. The docs had gone stale the moment Part B happened. Lesson: status written in prose ages silently; a CI badge or a live link checks itself, and a claim about the outside world should be verified before it is repeated.
+
+**Interview question:** Your README says "not deployed" but the app has been live for a week. Why does that matter, and how do you stop it happening?
+**Answer:** Readers act on docs without checking, so a false status line misleads reviewers and newcomers more than a missing one would. Prefer status that updates itself (a CI badge, a live link, a health URL), and make "update the docs" part of the definition of done for the step that changes the state.
 
 ## Frontend redesign: keep the existing work journeys (2026-11-29)
 
