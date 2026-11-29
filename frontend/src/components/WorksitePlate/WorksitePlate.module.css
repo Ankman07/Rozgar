@@ -22,50 +22,29 @@
   --entry-x:11%;
   --exit-x:-11%;
   position:relative;
-  aspect-ratio:620 / 520;
+  aspect-ratio:6 / 5;
   overflow:hidden;
   outline:1px solid var(--brass);
   background:var(--color-ink);
 }
-.stage[data-direction='back'] { --entry-x:-11%; --exit-x:11%; }
-.stage img {
+.shot {
   position:absolute;
   inset:0;
+  opacity:0;
+  pointer-events:none;
+}
+.shot img {
   width:100%;
   height:100%;
   display:block;
   object-fit:cover;
-  opacity:0;
-  pointer-events:none;
 }
-.stage img[aria-hidden='false'] { z-index:1; opacity:1; transform:none; }
-.rail {
-  margin-block-start:.45rem;
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:.35rem;
-  border-block:1px solid var(--color-border);
-}
-.caption {
-  min-width:0;
-  display:flex;
-  align-items:baseline;
-  flex-wrap:wrap;
-  gap:.04rem .65rem;
-  padding-inline:.16rem;
-}
-.trade { color:var(--color-teal); font:650 .8rem/1.3 var(--font-mono); }
-.sequence { white-space:nowrap; color:var(--color-text-muted); font:580 .68rem/1.3 var(--font-mono); font-variant-numeric:tabular-nums; }
-.controls { display:flex; gap:.1rem; justify-content:flex-end; }
-.controls button { min-width:44px; min-height:44px; display:grid; place-items:center; padding:0; background:transparent; color:var(--color-ink); border:0; }
-.controls button:where(:hover,:focus-visible) { background:var(--color-teal-soft); color:var(--color-teal); }
-.controls button:disabled { opacity:.4; }
-.left { transform:rotate(180deg); }
-.sr { position:absolute; margin:-1px; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.shot[data-active='true'] { z-index:1; opacity:1; transform:none; }
+.pause { position:absolute; inset:0 auto auto 0; width:1px; height:1px; margin:0; padding:0; border:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; pointer-events:none; }
+.mat:focus-within { outline:2px solid var(--color-teal); outline-offset:4px; }
 @media (prefers-reduced-motion:no-preference) {
-  .stage img[data-shot='in'] { animation:trade-in .72s both var(--ease-out); }
-  .stage img[data-shot='out'] { animation:trade-out .72s both var(--ease-out); }
+  .shot[data-shot='in'] { animation:trade-in .72s both var(--ease-out); }
+  .shot[data-shot='out'] { animation:trade-out .72s both var(--ease-out); }
   .deck { animation:register .65s backwards var(--ease-out); }
   @keyframes register { from { transform:translateY(4px); } to { transform:none; } }
   @keyframes trade-in {

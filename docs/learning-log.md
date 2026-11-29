@@ -442,3 +442,13 @@ The slideshow gives the current image about 4.5 seconds in view and warms the ne
 The final section now uses the supplied mark, not a timed clip. The same raw image supplies both halves and an intact finish. A passive scroll listener schedules one measurement per frame and writes a bounded progress variable straight to the element. That lets the reader reverse the joining motion by scrolling the other way. Reduced motion goes directly to the intact still and removes the listener. The prior MP4 and poster remain archived and aren't requested by the interface.
 
 **Interview question:** Why is a pending image not the same as the currently displayed image? **Answer:** A slow response or broken picture should not turn the hero blank. Keep the last good image until the selected file finishes and skip unavailable images rather than retrying them on every rotation.
+
+## Anime trade shots with a quiet frame (2026-11-29)
+
+The four generated anime illustrations are raster art, not photographs of platform workers or cropped sections of an earlier drawing. Each has a separate physical-effect layer, so activity within the scene has its own timing instead of being just a camera zoom. The controls, counter and trade captions are no longer visible.
+
+Responsive WebP sources avoid serving the large image to a small viewport. The next image is warmed only when the carousel is visible and playing. Before advancing, the current image stays intact until that resource is ready; both the artwork and its effect layer move together. Reduced motion loads only the first still and omits the scene effects entirely.
+
+Keyboard access is quiet rather than absent: the frame is outlined when focused and can be paused with Space or Enter. It does not take swipe or scroll gestures from the page. The job links and scroll-driven logo are unchanged.
+
+**Interview question:** Why separate artwork from its scene effects? **Answer:** A frame can preserve rich generated linework yet animate inexpensive, distinct props or effects, and the browser can remove the motion entirely without downloading a different or larger picture.
