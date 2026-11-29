@@ -432,3 +432,13 @@ The finish pass used editorial contrast rather than enlarging everything: a quie
 **Trade-off:** The spotlight framing depends on the illustration's coordinates. Recheck tools and people in their panes whenever the artwork is recomposed. No marketplace, deployment or account code changed.
 
 **Interview question:** Why not simply turn animation off within the SVG? **Answer:** An externally embedded SVG may evaluate motion preferences differently from its parent or render before a parent-driven update. Selecting a separate static image in `<picture>` is unambiguous and still requests only one asset.
+
+## Four separate images and a mark that follows the reader (2026-11-29)
+
+The previous drawing focused on four areas within one scene. The owner clarified that each trade should have its own complete illustration, with the pictures advancing by themselves. The hero now shows four independently composed pictures in a shared crafted frame. The heading and job actions are unchanged. There is no figure label, zoom or detail mode.
+
+The slideshow gives the current image about 4.5 seconds in view and warms the next only after the current one has loaded. It leaves the current picture visible until the next is ready. Forward changes travel left and Previous travels right, without changing the frame's size. Explicit pause, keyboard traversal, hover, offscreen/hidden views and reduced motion avoid unwanted rotation. Previous and next always work without needing a swipe gesture.
+
+The final section now uses the supplied mark, not a timed clip. The same raw image supplies both halves and an intact finish. A passive scroll listener schedules one measurement per frame and writes a bounded progress variable straight to the element. That lets the reader reverse the joining motion by scrolling the other way. Reduced motion goes directly to the intact still and removes the listener. The prior MP4 and poster remain archived and aren't requested by the interface.
+
+**Interview question:** Why is a pending image not the same as the currently displayed image? **Answer:** A slow response or broken picture should not turn the hero blank. Keep the last good image until the selected file finishes and skip unavailable images rather than retrying them on every rotation.

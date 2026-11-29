@@ -1,143 +1,89 @@
-.instrument {
-  --film-rail-pad: clamp(.62rem, 1.7vw, 1.15rem);
-  --film-edge: var(--color-on-ink-line);
-  --film-key: var(--color-action-hover);
-  min-inline-size: 0;
-  margin: 0;
-  padding: .28rem var(--film-rail-pad);
-  border: 1px solid var(--film-edge);
-  border-radius: calc(var(--radius-control) + .06rem);
-  background-color: var(--color-ink);
-  background:
-    linear-gradient(132deg, color-mix(in srgb, var(--color-ink-raised) 97%, transparent), transparent 85%),
-    repeating-linear-gradient(90deg, var(--color-ink-raised) 0 1px, transparent 1px 4px),
-    var(--color-ink);
-  box-shadow: inset 0 1px 0 var(--film-edge), inset 0 -1px 0 var(--color-on-ink-line), 0 .8rem 1.8rem -.75rem var(--color-shadow);
-}
-@supports (color: color-mix(in srgb, black, white)) {
-  .instrument {
-    --film-edge: color-mix(in srgb, var(--color-inverse) 30%, var(--color-ink));
-    --film-key: color-mix(in srgb, var(--color-action-hover) 74%, var(--color-inverse));
-  }
-}
-.rail, .deck {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: .7rem;
-  color: var(--color-on-ink-muted);
-  font: 700 .68rem/1.3 var(--font-mono);
-  letter-spacing: .07em;
-  text-transform: uppercase;
-}
-.rail { min-block-size: 2.2rem; margin-block-end: .35rem; }
-.deck { min-block-size: 3.3rem; margin-block-start: .27rem; flex-wrap: wrap; row-gap: .25rem; }
-.serial, .frameCount { display: flex; align-items: center; gap: .45rem; flex: none; }
-.serial { color: var(--film-key); }
-.plateTitle { text-align: end; }
-.chip {
-  inline-size: 1.1rem;
-  block-size: .62rem;
-  flex: none;
-  clip-path: polygon(20% 0, 100% 0, 80% 100%, 0 100%);
-  background: linear-gradient(122deg, var(--film-key) 0 41%, transparent 41% 51%, var(--film-edge) 51%);
-}
-.rule {
-  block-size: 1px;
-  flex: 1;
-  background: linear-gradient(90deg, var(--film-edge), var(--color-on-ink-line) 74%, transparent);
-}
-.gate {
+.plate {
+  --join: 1;
+  --plate-hairline: var(--color-border);
+  --plate-etch: color-mix(in srgb, var(--color-ink) 18%, transparent);
+  --plate-brass: color-mix(in srgb, var(--color-action-dark) 54%, var(--color-border));
+  display: grid;
   position: relative;
   isolation: isolate;
-  /* Stepped metal and brass registration cuts stay outside the optical aperture. */
-  padding: .5rem;
-  color: var(--film-key);
-  background:
-    linear-gradient(currentColor, var(--film-edge)) top .17rem left .62rem / 1.05rem 1px no-repeat,
-    linear-gradient(currentColor, var(--film-edge)) top .62rem left .17rem / 1px 1.05rem no-repeat,
-    linear-gradient(to left, currentColor, var(--film-edge)) top .17rem right .62rem / 1.05rem 1px no-repeat,
-    linear-gradient(currentColor, var(--film-edge)) top .62rem right .17rem / 1px 1.05rem no-repeat,
-    linear-gradient(currentColor, var(--film-edge)) bottom .17rem left .62rem / 1.05rem 1px no-repeat,
-    linear-gradient(to top, currentColor, var(--film-edge)) bottom .62rem left .17rem / 1px 1.05rem no-repeat,
-    linear-gradient(to left, currentColor, var(--film-edge)) bottom .17rem right .62rem / 1.05rem 1px no-repeat,
-    linear-gradient(to top, currentColor, var(--film-edge)) bottom .62rem right .17rem / 1px 1.05rem no-repeat,
-    repeating-linear-gradient(0deg, var(--film-edge) 0 1px, transparent 1px 4px) left .19rem center / 2px 2.2rem no-repeat,
-    repeating-linear-gradient(0deg, var(--film-edge) 0 1px, transparent 1px 4px) right .19rem center / 2px 2.2rem no-repeat,
-    linear-gradient(147deg, var(--color-ink-raised), var(--color-ink) 70%),
-    var(--color-ink);
-  box-shadow: inset 0 0 0 1px var(--color-on-ink-line);
-  clip-path: polygon(.57rem 0, calc(100% - .57rem) 0, 100% .57rem, 100% calc(100% - .57rem), calc(100% - .57rem) 100%, .57rem 100%, 0 calc(100% - .57rem), 0 .57rem);
-}
-.gate::after {
-  content: '';
-  position: absolute;
-  inset: .16rem 12% auto;
-  block-size: 1px;
-  opacity: 0;
-  pointer-events: none;
-  background: linear-gradient(90deg, transparent, var(--film-key), transparent) left center / 25% 100% no-repeat;
-}
-.gate[data-running]::after { animation: gate-advance .82s ease-out both; }
-@keyframes gate-advance {
-  0% { background-position: 0 center; opacity: 0; }
-  23% { opacity: .9; }
-  100% { background-position: 100% center; opacity: 0; }
-}
-.aperture {
-  position: relative;
-  aspect-ratio: 16/9;
+  place-items: center;
+  min-inline-size: 0;
+  aspect-ratio: 16 / 10;
   overflow: hidden;
-  background: var(--color-surface);
-  border: 1px solid var(--film-edge);
+  border: 1px solid var(--plate-brass);
+  border-radius: var(--radius-control);
+  background-color: var(--color-page);
+  background-image:
+    radial-gradient(ellipse at 72% 19%, var(--color-surface) 0, transparent 54%),
+    radial-gradient(ellipse at 50% 36%, var(--color-surface-soft), transparent 72%),
+    repeating-linear-gradient(112deg, rgb(12 28 58 / .022) 0 1px, transparent 1px 3px),
+    linear-gradient(140deg, var(--color-page) 12%, var(--color-surface-muted) 90%);
+  box-shadow: inset 0 1px 0 var(--color-surface), 0 1rem 2.8rem -.7rem var(--color-ink);
 }
-.video { display: block; inline-size: 100%; block-size: 100%; object-fit: contain; }
-.status { color: var(--color-inverse); }
-.frameCount { font-variant-numeric: tabular-nums; }
-.fiducial {
-  position: relative;
-  inline-size: 1.4rem;
-  block-size: .56rem;
-  flex: none;
-  border-block-start: 1px solid var(--film-edge);
-  background: repeating-linear-gradient(90deg, var(--film-edge) 0 1px, transparent 1px 4px);
-}
-.fiducial::after {
+.plate::before {
+  position: absolute;
+  z-index: -1;
   content: '';
+  inset: clamp(.52rem, 1.66vw, .92rem);
+  border: 1px solid var(--plate-hairline);
+  background:
+    linear-gradient(var(--plate-brass), var(--plate-brass)) left top / 1.02rem 1px no-repeat,
+    linear-gradient(var(--plate-brass), var(--plate-brass)) left top / 1px 1.02rem no-repeat,
+    linear-gradient(var(--plate-brass), var(--plate-brass)) right top / 1.02rem 1px no-repeat,
+    linear-gradient(var(--plate-brass), var(--plate-brass)) right top / 1px 1.02rem no-repeat,
+    linear-gradient(var(--plate-brass), var(--plate-brass)) left bottom / 1.02rem 1px no-repeat,
+    linear-gradient(var(--plate-brass), var(--plate-brass)) left bottom / 1px 1.02rem no-repeat,
+    linear-gradient(var(--plate-brass), var(--plate-brass)) right bottom / 1.02rem 1px no-repeat,
+    linear-gradient(var(--plate-brass), var(--plate-brass)) right bottom / 1px 1.02rem no-repeat;
+  pointer-events: none;
+}
+.register {
+  position: absolute;
+  inline-size: 100%;
+  block-size: 100%;
+  z-index: -1;
+  opacity: calc(.38 + (1 - var(--join)) * .62);
+  background:
+    linear-gradient(90deg, transparent, var(--plate-etch), transparent) center 50% / 74% 1px no-repeat,
+    linear-gradient(90deg, transparent, var(--plate-hairline), transparent) center calc(50% + .27rem) / 58% 1px no-repeat,
+    linear-gradient(transparent, var(--plate-etch), transparent) center / 1px 72% no-repeat,
+    repeating-linear-gradient(0deg, transparent 0 4px, var(--plate-etch) 4px 5px) left 7% center / .25rem 2.3rem no-repeat,
+    repeating-linear-gradient(0deg, transparent 0 4px, var(--plate-etch) 4px 5px) right 7% center / .25rem 2.3rem no-repeat;
+}
+.mark {
+  position: relative;
+  inline-size: min(39%, 13.2rem);
+  aspect-ratio: 504 / 541;
+}
+.mark img {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+}
+.mark .leaf {
   position: absolute;
   inset: 0;
-  background: repeating-linear-gradient(90deg, var(--film-key) 0 1px, transparent 1px 4px);
-  transform: scaleX(var(--film-elapsed, 0));
-  transform-origin: left;
-  transition: transform .2s ease-out;
+  display: none;
+  pointer-events: none;
 }
-.control {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: .45rem;
-  margin-inline-start: auto;
-  min-inline-size: 44px;
-  min-block-size: 44px;
-  padding: .45rem .76rem;
-  border: 1px solid var(--color-on-ink-muted);
-  /* The control's edge is 3.47:1 even against the lightest part of the rail. */
-  border-color: color-mix(in srgb, var(--color-inverse) 44%, var(--color-ink));
-  border-radius: var(--radius-control);
-  background: var(--color-ink);
-  color: var(--color-inverse);
-  font: 700 .75rem/1.15 var(--font-body);
-  white-space: nowrap;
-}
-.control svg { flex: none; color: var(--film-key); }
-.control:hover { border-color: var(--film-key); background: var(--color-ink-raised); }
-.control:focus-visible { outline: 3px solid var(--film-key); outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) {
-  .gate[data-running]::after { animation: none; }
-  .fiducial::after { transition: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .plate[data-scrubbing] { --separation: calc(1 - var(--join)); }
+  .plate[data-scrubbing] .leaf { display: block; opacity: clamp(0, var(--separation) * 45, 1); }
+  .plate[data-scrubbing] .mark > :first-child { opacity: clamp(0, 1 - var(--separation) * 45, 1); }
+
+  /* Each cut sits just inside the shared seam to avoid coloured fringing while
+     apart. The untouched mark restores exact edges as the pieces meet. */
+  .orange {
+    clip-path: polygon(0 0, 100% 0, 100% 60.84%, 77% 60.84%, 75.6% 61.79%, 73.4% 62.32%, 71.6% 63.06%, 69.8% 63.61%, 66.5% 64.54%, 63.7% 65.14%, 61.3% 65.47%, 53% 65.84%, 28.35% 65.84%, 28.35% 23.85%, 0 23.85%);
+    transform: translate(calc(var(--separation) * 24%), calc(var(--separation) * -18%)) rotate(calc(var(--separation) * 9deg));
+    transform-origin: 53% 53%;
+  }
+  .navy {
+    clip-path: polygon(0 24.18%, 27.97% 24.18%, 27.97% 66.34%, 53% 66.34%, 61.3% 65.97%, 63.7% 65.64%, 66.5% 65.04%, 69.8% 64.11%, 71.6% 63.56%, 73.4% 62.82%, 75.6% 62.29%, 77% 61.34%, 100% 61.34%, 100% 100%, 0 100%);
+    transform: translate(calc(var(--separation) * -26%), calc(var(--separation) * 15%)) rotate(calc(var(--separation) * -8deg));
+    transform-origin: 45% 58%;
+  }
 }
 @media (forced-colors: active) {
-  .instrument, .aperture { border-color: CanvasText; }
-  .control { border-color: ButtonText; }
-  .control:focus-visible { outline-color: Highlight; }
+  .plate { forced-color-adjust: none; }
 }
