@@ -4,13 +4,17 @@ Rozgar helps a worker find and apply for a job and a contractor post a vacancy a
 
 ## Review in five minutes
 
-1. **Open `/` as a guest.** Follow **Find work** without signing in, or **Post a job** to enter the two-step contractor registration. Use the hero's trade key to inspect the plumbing, electrical, masonry or construction work. Each close-up reframes the same artwork, not another download. In the field guide below, switching roles changes the instructions, drawing and destination together.
+1. **Open `/` as a guest.** Follow **Find work** without signing in, or **Post a job** to enter the two-step contractor registration. Four separate illustrations change on their own when the hero is on screen. Pause, next and previous controls are available without gesturing or waiting; reduced motion starts still. In the field guide below, switching roles changes the instructions, drawing and destination together.
 2. **Open `/jobs`.** Pick a trade or open the additional filters, then remove one filter without clearing the rest. Copy the address into a new tab or use Back. The query is the source of truth. The example cards in the screenshots come from local fixtures, not current vacancies. The error, empty and loading views are distinct.
 3. **Open `/signup` and `/login`.** A worker has three registration steps, a contractor two. The existing validation, CAPTCHA and recovery messages remain in place. A new visitor can still read the board without a CAPTCHA.
 4. **As a contractor, open Job Posting.** The typeset listing preview uses the same form values as the submission: company, title, location, pay, pay period, skills and description. Typing does not publish a job. The preview opens by default on larger screens and folds away on phones; **Post Job** is still the publish action. As a worker, the dashboard retains Browse Jobs, Apply and application status.
-5. **Scroll to the assembly film.** The supplied R logo can play in its engraved frame without covering the controls. It doesn't download above the fold. When reduced motion or a supported data-saver preference is enabled, the poster stays in place unless someone chooses Play.
+5. **Scroll to “Two sides. One mark.”** The orange and navy sides move together as this section comes into view and separate again as you scroll back up. A reduced-motion browser shows the supplied mark already assembled. There is no video or replay control.
 
 ## Screenshots from the application
+
+### Four trades and the scroll-assembled mark
+
+[Desktop hero](four-trades/home-desktop.webp) · [Phone hero](four-trades/home-phone.webp) · [The four illustrations](four-trades/four-illustrations.webp) · [The mark on scroll](four-trades/scroll-mark.webp)
 
 ### The working street
 
@@ -68,7 +72,7 @@ npm test
 
 The normal backend suite starts an isolated MongoDB. Six Redis-dependent cases skip when no test Redis is configured. To cover them, use a disposable **local** Redis with the existing `TEST_REDIS_URL` mechanism. Never point tests at a deployed database or cache.
 
-For an optional recording of the actual worksite illustration, with Node 22+, Chromium/Chrome and FFmpeg installed:
+For an optional recording of the **archived** single worksite illustration from the earlier pass, with Node 22+, Chromium/Chrome and FFmpeg installed:
 
 ```sh
 cd frontend
@@ -81,4 +85,4 @@ If the worksite drawing changes, run `node scripts/worksite-still.mjs` from `fro
 
 ### Boundaries
 
-The interface uses local original art, the supplied mark/film, locally served fonts and ordinary CSS. There is no new online asset service or animation runtime. Frontend integration tests exercise registration paths, search URLs and history, authenticated roles, applications, job management and notification controls against fixtures. They do **not** prove a real hosted sign-in, a live job post or delivery from a simulated panel. The [design decision](../decisions/046-redesign-without-changing-marketplace-contracts.md) explains the marketplace contracts that must remain stable.
+The interface uses local original illustrations, the supplied mark, locally served fonts and ordinary CSS. There is no new online asset service or animation runtime. Frontend integration tests exercise registration paths, search URLs and history, authenticated roles, applications, job management and notification controls against fixtures. They do **not** prove a real hosted sign-in, a live job post or delivery from a simulated panel. The [design decision](../decisions/046-redesign-without-changing-marketplace-contracts.md) explains the marketplace contracts that must remain stable.

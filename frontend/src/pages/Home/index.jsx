@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth, homeFor } from '../../auth/AuthContext';
 import Brand from '../../components/Brand';
@@ -9,17 +8,9 @@ import FieldGuide from './FieldGuide';
 import styles from './home.module.css';
 
 const trades = ['Masonry', 'Welding', 'Electrical', 'Carpentry'];
-const studies = [
-  { id: 'all', label: 'Full scene', caption: 'One street, four trades' },
-  { id: 'plumbing', number: '01', label: 'Plumbing', caption: 'A valve opens and water runs' },
-  { id: 'electrical', number: '02', label: 'Electrical', caption: 'An electrician switches on a new light' },
-  { id: 'masonry', number: '03', label: 'Masonry', caption: 'A mason lays the next brick' },
-  { id: 'construction', number: '04', label: 'Construction', caption: 'A steel beam is guided into place' },
-];
 const Overline = ({ children }) => <span className={styles.eyebrow}><i aria-hidden="true" />{children}</span>;
 
 export default function Home() {
-  const [study, setStudy] = useState(studies[0]);
   const { user } = useAuth();
   const dashboard = user ? homeFor(user.role) : null;
   const contractorEntry = user?.role === 'contractor' ? '/dashboard?section=jobs' : dashboard || '/signup?role=contractor';
@@ -50,32 +41,7 @@ export default function Home() {
           </div>
           <div className={styles.browseNote}><span className={styles.cross} aria-hidden="true">+</span> No account needed to browse jobs.</div>
         </div>
-        <figure className={styles.heroArtwork}>
-          <div className={styles.heroMat}>
-            <div className={styles.folioHead} aria-hidden="true"><span>Rozgar <i /> Field atlas</span><span>Plate Nº 01</span></div>
-            <div className={styles.heroImage} data-study={study.id} id="worksite-figure">
-              <WorksitePlate />
-              {study.number && <span className={styles.apertureTag} aria-hidden="true">
-                {study.label} <i /> {study.number}
-              </span>}
-            </div>
-          </div>
-          <figcaption>
-            <div className={styles.studyCaption}><b>Trade index</b><span aria-hidden="true">/</span><span role="status">{study.caption}</span></div>
-            <div className={styles.studyKey} role="group" aria-label="Explore the trades in this illustration">
-              {studies.map((item) => <button
-                key={item.id}
-                type="button"
-                className={styles.studyButton}
-                aria-controls="worksite-figure"
-                aria-pressed={study.id === item.id}
-                onClick={() => setStudy(item)}
-              >
-                {item.number && <span aria-hidden="true">{item.number}</span>}{item.label}
-              </button>)}
-            </div>
-          </figcaption>
-        </figure>
+        <WorksitePlate />
       </section>
       <div className={styles.tradeBand}>
         <nav className={styles.tradeInner} aria-label="Browse jobs by trade">
@@ -95,7 +61,6 @@ export default function Home() {
           <div className={styles.filmCopy}><Overline>Behind the mark</Overline>
             <h2 id="film-title">Two sides.<br/><em>One mark.</em></h2>
             <p>One part for the worker. One for the contractor. Our R takes shape when they meet.</p>
-            <span className={styles.filmCaption}><i/> MOTION STUDY / 05 SEC</span>
           </div><BrandFilm />
         </div>
       </section>

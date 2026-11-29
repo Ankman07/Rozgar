@@ -1,216 +1,98 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import BrandFilm from '.';
 
-function mediaPreference(matches) {
-  const preference = new EventTarget();
-  preference.matches = matches;
-  return preference;
-}
+function viewport({ reduce = false, height = 800, documentHeight = 2400, top = 760, scroll = 840 } = {}) {
+  const motion = new EventTarget();
+  motion.matches = reduce;
+  const frames = new Map();
+  let nextFrame = 0;
 
-function viewport({ reducedMotion = false, reducedData = false, saveData = false } = {}) {
-  const motion = mediaPreference(reducedMotion);
-  const data = mediaPreference(reducedData);
-  const connection = new EventTarget();
-  connection.saveData = saveData;
-  let notify;
-
-  vi.stubGlobal('matchMedia', (query) => query.includes('motion') ? motion : data);
-  vi.stubGlobal('IntersectionObserver', class {
-    constructor(callback) {
-      notify = callback;
-    }
-    observe() {}
-    disconnect() {}
-  });
-  Object.defineProperty(navigator, 'connection', { configurable: true, value: connection });
+  vi.stubGlobal('matchMedia', () => motion);
+  vi.stubGlobal('innerHeight', height);
+  vi.stubGlobal('scrollY', scroll);
+  vi.stubGlobal('requestAnimationFrame', (callback) => { frames.set(++nextFrame, callback); return nextFrame; });
+  vi.stubGlobal('cancelAnimationFrame', (id) => frames.delete(id));
+  vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(documentHeight);
+  const measure = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => ({ top, height: 340 }));
 
   return {
-    motion,
-    enter: () => act(() => notify([{ isIntersecting: true, intersectionRatio: 1 }])),
-    leave: () => act(() => notify([{ isIntersecting: false, intersectionRatio: 0 }])),
+    measure,
+    flush: () => act(() => { for (const [id, callback] of frames) { frames.delete(id); callback(); } }),
+    scrollTo: (newTop, newScroll) => { top = newTop; vi.stubGlobal('scrollY', newScroll); window.dispatchEvent(new Event('scroll')); },
+    preference: (value) => { motion.matches = value; act(() => motion.dispatchEvent(new Event('change'))); },
   };
 }
+const mark = () => screen.getByRole('img', { name: /Rozgar mark/ });
+const progress = () => Number(mark().style.getPropertyValue('--join'));
 
-function film() {
-  return screen.getByLabelText('The two parts of the Rozgar mark assembling');
-}
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
-function expectStill(video) {
-  expect(video.getAttribute('poster')).toEqual(expect.stringMatching(/\/brand\/.+\.(webp|png|jpe?g)$/));
-  expect(video).not.toHaveAttribute('src');
-  expect(video).toHaveAttribute('preload', 'none');
-}
-
-describe('BrandFilm', () => {
-  let play;
-  let pause;
-  let load;
-  let originalConnection;
-
-  beforeEach(() => {
-    originalConnection = Object.getOwnPropertyDescriptor(navigator, 'connection');
-    play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
-    pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
-    load = vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
+describe('Rozgar mark assembly', () => {
+  it('uses the approved mark without media, a player or an additional tab stop', () => {
+    const { container } = render(<BrandFilm />);
+    expect(mark().querySelector('img')).toHaveAttribute('src', '/brand/rozgar-mark.png');
+    expect(container.querySelector('video, audio, button, figcaption, [tabindex]')).toBeNull();
   });
 
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    if (originalConnection) Object.defineProperty(navigator, 'connection', originalConnection);
-    else Reflect.deleteProperty(navigator, 'connection');
-  });
-
-  it('does not fetch or play offscreen, then requests and plays the local silent clip when visible', () => {
+  it('assembles and reverses in direct response to native scroll progress', () => {
     const view = viewport();
     render(<BrandFilm />);
-    const video = film();
+    view.flush();
+    expect(progress()).toBe(0);
+    expect(mark()).toHaveAttribute('data-scrubbing');
 
-    view.leave();
-    expectStill(video);
-    expect(play).not.toHaveBeenCalled();
+    view.scrollTo(565, 1035);
+    view.flush();
+    expect(progress()).toBeGreaterThan(.2);
+    expect(progress()).toBeLessThan(.8);
 
-    view.enter();
-    expect(video.getAttribute('src')).toEqual(expect.stringMatching(/^\/brand\/.+\.mp4$/));
-    expect(video.muted).toBe(true);
-    expect(video).toHaveAttribute('playsinline');
-    expect(play).not.toHaveBeenCalled();
+    view.scrollTo(322, 1278);
+    view.flush();
+    expect(progress()).toBe(1);
 
-    fireEvent.loadedData(video);
-    expect(play).toHaveBeenCalledTimes(1);
+    view.scrollTo(565, 1035);
+    view.flush();
+    expect(progress()).toBeGreaterThan(.2);
+    expect(progress()).toBeLessThan(.8);
   });
 
-  it.each([
-    ['reduced motion', { reducedMotion: true }],
-    ['reduced data preference', { reducedData: true }],
-    ['browser data saver', { saveData: true }],
-  ])('keeps the poster for %s until the person explicitly opts in', async (_name, choice) => {
-    const view = viewport(choice);
-    const user = userEvent.setup();
+  it('coalesces a burst of events into one measure and finishes even on a tall viewport', () => {
+    const view = viewport({ height: 1250, documentHeight: 2200, top: 835, scroll: 700 });
     render(<BrandFilm />);
-    const video = film();
+    view.flush();
+    view.measure.mockClear();
 
-    view.enter();
-    expectStill(video);
-    expect(play).not.toHaveBeenCalled();
-
-    const control = screen.getByRole('button', { name: 'Play film' });
-    control.focus();
-    await user.keyboard('{Enter}');
-    expect(video).toHaveAttribute('src');
-    fireEvent.loadedData(video);
-    expect(play).toHaveBeenCalledTimes(1);
+    view.scrollTo(650, 885);
+    view.scrollTo(635, 900);
+    view.scrollTo(585, 950);
+    view.flush();
+    expect(view.measure).toHaveBeenCalledTimes(1);
+    expect(progress()).toBe(1);
   });
 
-  it('pauses the current play and rewinds before replay after the clip ends', async () => {
-    const view = viewport();
-    const user = userEvent.setup();
+  it('shows the still under reduced motion and reacts to preference changes without scrolling', () => {
+    const view = viewport({ reduce: true });
     render(<BrandFilm />);
-    const video = film();
-    view.enter();
-    fireEvent.loadedData(video);
-    fireEvent.playing(video);
-    await user.click(screen.getByRole('button', { name: 'Pause film' }));
-    expect(pause).toHaveBeenCalledTimes(1);
-    fireEvent.pause(video);
-    expect(screen.getByRole('button', { name: 'Play film' })).toBeEnabled();
+    view.flush();
+    expect(mark()).not.toHaveAttribute('data-scrubbing');
+    expect(view.measure).not.toHaveBeenCalled();
 
-    video.currentTime = 5;
-    fireEvent.ended(video);
-    await user.click(screen.getByRole('button', { name: 'Replay film' }));
-    expect(video.currentTime).toBe(0);
-    expect(play).toHaveBeenCalledTimes(2);
+    view.preference(false);
+    view.flush();
+    expect(mark()).toHaveAttribute('data-scrubbing');
+    view.preference(true);
+    expect(mark()).not.toHaveAttribute('data-scrubbing');
+    expect(mark().style.getPropertyValue('--join')).toBe('');
   });
 
-  it('pauses an auto-played clip if reduced motion is enabled during the visit', () => {
-    const view = viewport();
+  it('leaves the exact static mark in browsers without a motion preference API', () => {
+    vi.stubGlobal('matchMedia', undefined);
     render(<BrandFilm />);
-    const video = film();
-    view.enter();
-    fireEvent.loadedData(video);
-    fireEvent.playing(video);
-
-    act(() => {
-      view.motion.matches = true;
-      view.motion.dispatchEvent(new Event('change'));
-    });
-    expect(pause).toHaveBeenCalledTimes(1);
-  });
-
-  it('announces slow loading and keeps recovery focused after a media error without automatically retrying', async () => {
-    const view = viewport();
-    const user = userEvent.setup();
-    render(<BrandFilm />);
-    const video = film();
-    view.enter();
-    expect(screen.getByRole('status')).toHaveTextContent('Film loading');
-    screen.getByRole('button', { name: 'Cancel load' }).focus();
-    fireEvent.error(video);
-    expectStill(video);
-    expect(screen.getByRole('status')).toHaveTextContent('Film unavailable');
-    expect(screen.getByRole('button', { name: 'Retry film' })).toHaveFocus();
-
-    view.leave();
-    view.enter();
-    expectStill(video);
-    await user.keyboard('{Enter}');
-    expect(video).toHaveAttribute('src', '/brand/rozgar-assembly.mp4');
-    expect(play).toHaveBeenCalledTimes(1);
-    fireEvent.playing(video);
-    expect(screen.getByRole('button', { name: 'Pause film' })).toHaveFocus();
-    expect(load).toHaveBeenCalledTimes(1);
-  });
-
-  it('defers a late response while out of view, then resumes only while automatic intent remains', async () => {
-    const view = viewport();
-    const user = userEvent.setup();
-    render(<BrandFilm />);
-    const video = film();
-    view.enter();
-    view.leave();
-    fireEvent.loadedData(video);
-    expect(play).not.toHaveBeenCalled();
-    view.enter();
-    expect(play).toHaveBeenCalledTimes(1);
-    fireEvent.playing(video);
-
-    view.leave();
-    expect(pause).toHaveBeenCalledTimes(1);
-    fireEvent.pause(video);
-    view.enter();
-    expect(play).toHaveBeenCalledTimes(2);
-    fireEvent.playing(video);
-    await user.click(screen.getByRole('button', { name: 'Pause film' }));
-    fireEvent.pause(video);
-    view.leave();
-    view.enter();
-    expect(play).toHaveBeenCalledTimes(2);
-  });
-
-  it('keeps an explicit way to play without an observer and after the browser declines playback', async () => {
-    vi.stubGlobal('IntersectionObserver', undefined);
-    play.mockRejectedValueOnce(new DOMException('Media gesture required', 'NotAllowedError'));
-    const user = userEvent.setup();
-    render(<BrandFilm />);
-    expectStill(film());
-    await user.click(screen.getByRole('button', { name: 'Play film' }));
-    await screen.findByRole('button', { name: 'Play film' });
-    await user.click(screen.getByRole('button', { name: 'Play film' }));
-    expect(play).toHaveBeenCalledTimes(2);
-  });
-
-  it('retains a still after the user cancels loading even if the old request reports ready', async () => {
-    const view = viewport();
-    const user = userEvent.setup();
-    render(<BrandFilm />);
-    view.enter();
-    await user.click(screen.getByRole('button', { name: 'Cancel load' }));
-    fireEvent.loadedData(film());
-    expectStill(film());
-    expect(play).not.toHaveBeenCalled();
-    view.leave();
-    view.enter();
-    expectStill(film());
+    expect(mark()).not.toHaveAttribute('data-scrubbing');
+    expect(mark().querySelector('img')).toHaveAttribute('src', '/brand/rozgar-mark.png');
   });
 });

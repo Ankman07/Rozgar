@@ -1,175 +1,86 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import FieldIcon from '../FieldIcon';
+import { useEffect, useRef } from 'react';
 import styles from './film.module.css';
 
-const FILM = '/brand/rozgar-assembly.mp4';
-const REVEAL_THRESHOLD = .45;
-const RUN_TIME = 5;
-
-const controls = {
-  still: ['play', 'Play film'], loading: ['pause', 'Cancel load'],
-  playing: ['pause', 'Pause film'], buffering: ['pause', 'Pause film'], paused: ['play', 'Play film'],
-  ended: ['replay', 'Replay film'], error: ['replay', 'Retry film'],
-};
+const MARK = '/brand/rozgar-mark.png';
 
 export default function BrandFilm() {
-  const panel = useRef(null);
-  const player = useRef(null);
-  const [state, setState] = useState('still');
-  const [elapsed, setElapsed] = useState(0);
-  // Separate intent from media events: a late response must not undo a pause,
-  // consume the reveal out of view, or issue a second automatic request.
-  const film = useRef({ attempted: false, source: false, ready: false, started: false, ticket: 0, intent: null, visibility: null });
-
-  const releaseMedia = useCallback((next) => {
-    const video = player.current;
-    const current = film.current;
-    Object.assign(current, { source: false, ready: false, started: false, intent: null, ticket: current.ticket + 1 });
-    video.removeAttribute('src');
-    video.preload = 'none';
-    video.load(); // Reset the failed or abandoned media so the original poster stays visible.
-    setElapsed(0);
-    setState(next);
-  }, []);
-
-  const startPlayback = useCallback((gesture = false) => {
-    const video = player.current;
-    const current = film.current;
-    if (!video || !current.intent || !current.source || current.started || document.hidden) return;
-    if (!gesture && (!current.ready || !(current.visibility >= REVEAL_THRESHOLD))) return;
-    current.started = true;
-    const ticket = ++current.ticket;
-    video.play()?.catch((error) => {
-      if (ticket !== current.ticket || !player.current) return;
-      if (error?.name === 'NotSupportedError') {
-        releaseMedia('error');
-        return;
-      }
-      current.started = false;
-      current.intent = null;
-      setState('paused'); // Browser audio/autoplay policies still leave a deliberate Play action.
-    });
-  }, [releaseMedia]);
-
-  const requestMedia = useCallback((intent) => {
-    const video = player.current;
-    Object.assign(film.current, { attempted: true, source: true, intent });
-    setState('loading');
-    video.preload = 'auto';
-    video.src = FILM;
-    // Keep a manual start inside the gesture. Some browsers delay loadeddata
-    // when saving data and some reject play() called after the gesture ends.
-    if (intent === 'manual') startPlayback(true);
-  }, [startPlayback]);
-
-  const suspendPlayback = useCallback((forgetIntent = false) => {
-    const current = film.current;
-    if (forgetIntent) current.intent = null;
-    if (!current.started) return;
-    current.started = false;
-    current.ticket += 1;
-    player.current?.pause();
-    setState('paused');
-  }, []);
+  const plate = useRef(null);
 
   useEffect(() => {
-    const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-    const data = window.matchMedia?.('(prefers-reduced-data: reduce)');
-    const connection = navigator.connection;
-    const prefersStill = () => !motion || motion.matches || data?.matches || connection?.saveData;
-    const stopIfNeeded = () => {
-      if (!prefersStill()) return;
-      if (film.current.source && !film.current.ready) releaseMedia('still');
-      else suspendPlayback(true);
-    };
-    const inView = () => {
-      if (document.hidden || film.current.visibility < REVEAL_THRESHOLD) return;
-      if (!film.current.attempted && !prefersStill()) requestMedia('auto');
-      else startPlayback();
-    };
-    const observer = window.IntersectionObserver ? new window.IntersectionObserver(([entry]) => {
-      const current = film.current;
-      current.visibility = entry.isIntersecting ? entry.intersectionRatio : 0;
-      if (current.visibility >= REVEAL_THRESHOLD) inView();
-      else if (current.visibility === 0 || current.intent === 'auto') suspendPlayback();
-    }, { threshold: [0, REVEAL_THRESHOLD] }) : null;
-    const tabVisibility = () => { if (document.hidden) suspendPlayback(); else inView(); };
+    const element = plate.current;
+    const preference = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    if (!preference || !window.requestAnimationFrame) return undefined;
 
-    observer?.observe(panel.current);
-    document.addEventListener('visibilitychange', tabVisibility);
-    motion?.addEventListener?.('change', stopIfNeeded);
-    data?.addEventListener?.('change', stopIfNeeded);
-    connection?.addEventListener?.('change', stopIfNeeded);
+    let frame;
+    let listening = false;
+    let previous;
+    const measure = () => {
+      frame = undefined;
+      const { top, height } = element.getBoundingClientRect();
+      const viewport = window.innerHeight;
+      const travel = document.documentElement.scrollHeight - viewport;
+      const start = viewport * .95;
+      // The last section has less scrolling room on tall screens. Put its
+      // final alignment inside the space the visitor can naturally reach.
+      const lowestTop = top + window.scrollY - travel;
+      const end = Math.min(start - 28, Math.max(viewport * .42, lowestTop + 16));
+      const next = travel > 0 && height > 0
+        ? Math.min(1, Math.max(0, (start - top) / (start - end)))
+        : 1;
+      const rounded = Math.round(next * 10000) / 10000;
+      if (rounded !== previous) {
+        element.style.setProperty('--join', rounded);
+        previous = rounded;
+      }
+      if (!element.hasAttribute('data-scrubbing')) element.setAttribute('data-scrubbing', '');
+    };
+    const schedule = () => { if (frame === undefined) frame = window.requestAnimationFrame(measure); };
+    // The component has an exact static mark without JS. Scroll only
+    // enqueues a frame; it never scrolls, blocks input, or rerenders React.
+    const disconnect = () => {
+      if (frame !== undefined) {
+        window.cancelAnimationFrame(frame);
+        frame = undefined;
+      }
+      if (!listening) return;
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      window.visualViewport?.removeEventListener('resize', schedule);
+      listening = false;
+    };
+    const updatePreference = () => {
+      if (preference.matches) {
+        disconnect();
+        element.removeAttribute('data-scrubbing');
+        element.style.removeProperty('--join');
+        previous = undefined;
+        return;
+      }
+      if (!listening) {
+        window.addEventListener('scroll', schedule, { passive: true });
+        window.addEventListener('resize', schedule);
+        window.visualViewport?.addEventListener('resize', schedule);
+        listening = true;
+      }
+      schedule();
+    };
+
+    updatePreference();
+    preference.addEventListener?.('change', updatePreference);
     return () => {
-      observer?.disconnect();
-      document.removeEventListener('visibilitychange', tabVisibility);
-      motion?.removeEventListener?.('change', stopIfNeeded);
-      data?.removeEventListener?.('change', stopIfNeeded);
-      connection?.removeEventListener?.('change', stopIfNeeded);
+      disconnect();
+      preference.removeEventListener?.('change', updatePreference);
     };
-  }, [releaseMedia, requestMedia, startPlayback, suspendPlayback]);
+  }, []);
 
-  const readyToPlay = () => {
-    if (!film.current.source) return;
-    film.current.ready = true;
-    startPlayback();
-  };
-  const toggle = () => {
-    if (state === 'loading') { releaseMedia('still'); return; }
-    if (state === 'playing' || state === 'buffering') { suspendPlayback(true); return; }
-    if (!film.current.source) { requestMedia('manual'); return; }
-    if (state === 'ended') {
-      player.current.currentTime = 0;
-      setElapsed(0);
-    }
-    film.current.intent = 'manual';
-    setState('loading');
-    startPlayback(true);
-  };
-  const finish = () => {
-    Object.assign(film.current, { started: false, intent: null });
-    setElapsed(RUN_TIME);
-    setState('ended');
-  };
-  const observePause = () => {
-    const video = player.current;
-    if (!film.current.source || !video?.paused) return;
-    if (video.ended) { finish(); return; }
-    film.current.started = false;
-    setState('paused');
-  };
-  const status = state === 'error' ? 'Film unavailable' : state === 'loading' ? 'Film loading' : state === 'buffering' ? 'Film buffering' : '';
-  const [icon, label] = controls[state];
-
-  return <figure className={styles.instrument}>
-    <figcaption className={styles.rail}>
-      <span className={styles.serial}><span className={styles.chip} aria-hidden="true" />Fig. 02</span>
-      <span className={styles.rule} aria-hidden="true" />
-      <span className={styles.plateTitle}>The Rozgar mark</span>
-    </figcaption>
-    <div className={styles.gate} data-running={(state === 'playing' || state === 'buffering') || undefined}>
-      <div ref={panel} className={styles.aperture}>
-        <video ref={player} className={styles.video} width="640" height="360" muted playsInline preload="none"
-          poster="/brand/rozgar-assembly-poster.webp"
-          aria-label="The two parts of the Rozgar mark assembling"
-          onLoadedData={readyToPlay} onCanPlay={readyToPlay}
-          onPlaying={() => { if (film.current.started) setState('playing'); }} onPause={observePause}
-          onWaiting={() => { if (film.current.started) setState((previous) => previous === 'playing' ? 'buffering' : previous); }}
-          onTimeUpdate={(event) => { if (film.current.source) setElapsed(Math.min(RUN_TIME, Math.floor(event.currentTarget.currentTime))); }}
-          onEnded={finish} onError={() => { if (film.current.source) releaseMedia('error'); }} />
+  return (
+    <div className={styles.plate} ref={plate} role="img" aria-label="The orange and navy halves of the Rozgar mark join into an R">
+      <div className={styles.register} aria-hidden="true" />
+      <div className={styles.mark} aria-hidden="true">
+        <img src={MARK} alt="" width="504" height="541" loading="lazy" decoding="async" />
+        <img className={`${styles.leaf} ${styles.orange}`} src={MARK} alt="" width="504" height="541" loading="lazy" decoding="async" />
+        <img className={`${styles.leaf} ${styles.navy}`} src={MARK} alt="" width="504" height="541" loading="lazy" decoding="async" />
       </div>
     </div>
-    <div className={styles.deck}>
-      <div className={styles.readout}>
-        <span role="status" className={styles.status}>{status}</span>
-        {!status && <span className={styles.frameCount} aria-hidden="true">
-          <span className={styles.fiducial} style={{ '--film-elapsed': elapsed / RUN_TIME }} />
-          {state === 'still' ? '121 frames' : `${`0${elapsed}`.slice(-2)} / 05 sec`}
-        </span>}
-      </div>
-      <button className={styles.control} type="button" onClick={toggle}>
-        <FieldIcon size={14} name={icon}/>{label}
-      </button>
-    </div>
-  </figure>;
+  );
 }
