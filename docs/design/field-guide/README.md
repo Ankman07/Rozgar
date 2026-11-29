@@ -18,6 +18,8 @@ The current homepage illustration shows four examples from the wide range of job
 
 [Desktop overview](working-street/home-desktop.webp) · [Phone overview](working-street/home-phone.webp) · [Four detail studies](working-street/trade-studies.webp)
 
+The finishing pass gives the poster its own brass-rule cover, pigment sky and typeset trade index. See the [same-viewport comparison](working-street/finish-comparison.webp) or open [the first desktop proof at its original resolution](https://github.com/Ankman07/Rozgar/blob/6e8c81d072d6a436f763b8a793336b4c351c5807/docs/design/field-guide/working-street/home-desktop.webp).
+
 ### Earlier checkpoints
 
 | View | Desktop | Mobile |

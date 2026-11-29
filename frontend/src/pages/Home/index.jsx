@@ -41,8 +41,8 @@ export default function Home() {
     <main id="work-main" tabIndex="-1">
       <section className={styles.hero} aria-labelledby="hero-title">
         <div className={styles.heroCopy}>
-          <Overline>The work exchange</Overline>
-          <h1 id="hero-title">Good work.<br/><em>Within <span className={styles.signature}>reach.<svg viewBox="0 0 190 20" aria-hidden="true" preserveAspectRatio="none" focusable="false"><path d="M3 14C52 2 126 0 185 8c-55-2-130 2-182 9z"/></svg></span></em></h1>
+          <div className={styles.editorialLine}><Overline>The work exchange</Overline><span aria-hidden="true" /></div>
+          <h1 id="hero-title"><span>Good work.</span><br/><em>Within <span className={styles.signature}>reach.<svg viewBox="0 0 190 20" aria-hidden="true" preserveAspectRatio="none" focusable="false"><path d="M3 14C52 2 126 0 185 8c-55-2-130 2-182 9z"/><path className={styles.inkTrace} d="M11 18C62 10 130 7 178 10"/></svg></span></em></h1>
           <p className={styles.lead}>Find work in many trades, from plumbing to construction. Browse by location and pay, or post a job to hire.</p>
           <div className={styles.heroButtons}>
             <Link className={styles.primary} to="/jobs">Find work <FieldIcon name="arrow"/></Link>
@@ -52,15 +52,16 @@ export default function Home() {
         </div>
         <figure className={styles.heroArtwork}>
           <div className={styles.heroMat}>
+            <div className={styles.folioHead} aria-hidden="true"><span>Rozgar <i /> Field atlas</span><span>Plate Nº 01</span></div>
             <div className={styles.heroImage} data-study={study.id} id="worksite-figure">
               <WorksitePlate />
-              <span className={styles.apertureTag} aria-hidden="true">
-                {study.id === 'all' ? 'THE WORKING STREET' : study.label.toUpperCase()} <i /> {study.number || '01–04'}
-              </span>
+              {study.number && <span className={styles.apertureTag} aria-hidden="true">
+                {study.label} <i /> {study.number}
+              </span>}
             </div>
           </div>
           <figcaption>
-            <div className={styles.studyCaption}><b>FIG. 01</b><span aria-hidden="true">/</span><span role="status">{study.caption}</span></div>
+            <div className={styles.studyCaption}><b>Trade index</b><span aria-hidden="true">/</span><span role="status">{study.caption}</span></div>
             <div className={styles.studyKey} role="group" aria-label="Explore the trades in this illustration">
               {studies.map((item) => <button
                 key={item.id}

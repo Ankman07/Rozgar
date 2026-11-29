@@ -427,6 +427,8 @@ The homepage now follows four trades across a single cutaway: a plumber turns a 
 
 The camera positions are CSS translations and scaling against the drawing's own coordinates. One SVG supplies the entire scene; the animation-free counterpart is derived from the same vectors. The parent page chooses which source to load for reduced motion.
 
+The finish pass used editorial contrast rather than enlarging everything: a quieter sans-serif title beside the italic line, an engraved atlas header over the art, and a compact trade key with a registration rule for its selected item. Fine grain and a gradual petrol-to-copper sky make the print material distinct from the warm page. Directional light and useful motion follow the work. The lamp warms up, water reaches the basin, the crane operator guides an easing beam and the brick settles sharply. No additional image, webfont or animation runtime was needed.
+
 **Trade-off:** The spotlight framing depends on the illustration's coordinates. Recheck tools and people in their panes whenever the artwork is recomposed. No marketplace, deployment or account code changed.
 
 **Interview question:** Why not simply turn animation off within the SVG? **Answer:** An externally embedded SVG may evaluate motion preferences differently from its parent or render before a parent-driven update. Selecting a separate static image in `<picture>` is unambiguous and still requests only one asset.

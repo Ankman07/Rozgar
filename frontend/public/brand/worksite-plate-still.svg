@@ -1,9 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="620" height="520" viewBox="0 0 620 520" fill="none">
 <title>A street at work</title><desc>Four workers in one cutaway: an electrician brings a lamp on, a plumber turns a valve, a mason lays brick and a construction worker guides a steel beam.</desc>
 <defs>
-  <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#091729"/><stop offset=".55" stop-color="#1b3846"/><stop offset="1" stop-color="#415951"/></linearGradient>
-  <radialGradient id="skyGlow" cx=".75" cy=".36" r=".63"><stop stop-color="#db9669" stop-opacity=".58"/><stop offset="1" stop-color="#1d3048" stop-opacity="0"/></radialGradient>
+  <linearGradient id="sky" x1="0" y1="0" x2=".93" y2="1"><stop stop-color="#081825"/><stop offset=".32" stop-color="#193542"/><stop offset=".65" stop-color="#315259"/><stop offset="1" stop-color="#678074"/></linearGradient>
+  <radialGradient id="skyGlow" cx=".78" cy=".37" r=".66"><stop stop-color="#f1af7d" stop-opacity=".72"/><stop offset=".28" stop-color="#bb886f" stop-opacity=".51"/><stop offset=".55" stop-color="#787a77" stop-opacity=".29"/><stop offset=".81" stop-color="#395a61" stop-opacity=".13"/><stop offset="1" stop-color="#1d3048" stop-opacity="0"/></radialGradient>
   <linearGradient id="sun" x2="0" y2="1"><stop stop-color="#f7cd91"/><stop offset="1" stop-color="#ba7259"/></linearGradient>
+  <linearGradient id="rake" x1="1" y1="0" x2="0" y2="1"><stop stop-color="#f5c491" stop-opacity=".30"/><stop offset=".52" stop-color="#f8cb9a" stop-opacity=".13"/><stop offset="1" stop-color="#f6c795" stop-opacity="0"/></linearGradient>
+  <linearGradient id="conduitPool" x1=".72" y1="0" x2=".23" y2="1"><stop stop-color="#f8d7a4" stop-opacity=".30"/><stop offset=".8" stop-color="#f8d7a4" stop-opacity="0"/></linearGradient>
   <linearGradient id="street" x1=".8" x2=".32" y2="1"><stop stop-color="#6b7971"/><stop offset=".52" stop-color="#2c4d53"/><stop offset="1" stop-color="#193443"/></linearGradient>
   <linearGradient id="tile" x1=".85" x2="0" y2="1"><stop stop-color="#dac697"/><stop offset=".8" stop-color="#a39d82"/></linearGradient>
   <linearGradient id="wall" x2="0" y2="1"><stop stop-color="#b8ac85"/><stop offset="1" stop-color="#6f837a"/></linearGradient>
@@ -13,6 +15,7 @@
   <linearGradient id="brick" x2="1" y2="1"><stop stop-color="#c48561"/><stop offset="1" stop-color="#895047"/></linearGradient>
   <radialGradient id="lamp"><stop stop-color="#ffecb9" stop-opacity=".78"/><stop offset=".46" stop-color="#f5d68b" stop-opacity=".28"/><stop offset="1" stop-color="#f4c681" stop-opacity="0"/></radialGradient>
   <pattern id="drawingGrid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0v24" stroke="#adcfbc" stroke-opacity=".21" stroke-width=".6"/><circle cx="0" cy="0" r="1" fill="#adcfbc" opacity=".23"/></pattern>
+  <pattern id="pigment" width="23" height="17" patternUnits="userSpaceOnUse"><path d="M2 4h1m12-2h1m5 12h1m-14-3h1m-4 4h1m8-7h2" stroke="#ecdfb0" stroke-width=".62" opacity=".34"/><path d="M11 2h1m6 5h1m-5 6h1m-13-5h1m5-3h1" stroke="#131f32" stroke-width=".7" opacity=".45"/></pattern>
   <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(34)"><path d="M0 0v7" stroke="#192e36" stroke-width="1" opacity=".32"/></pattern>
   <pattern id="plaster" width="29" height="17" patternUnits="userSpaceOnUse"><path d="M2 3h4m7 2h2m9 6h3M4 15h10" stroke="#eee2ae" stroke-width=".7" opacity=".28"/><path d="M0 7h2m15 7h6" stroke="#132c34" stroke-width=".75" opacity=".36"/></pattern>
   <pattern id="bricks" width="44" height="24" patternUnits="userSpaceOnUse"><path d="M0 0h44v24H0z" fill="url(#brick)"/><path d="M0 0h44M0 12h44M0 24h44M22 0v12M3 12v12M43 12v12" stroke="#e8c3a0" stroke-width="1.65"/><path d="M5 4h12m9 3h10M9 17h10m3 1h15" stroke="#633944" stroke-width="1" opacity=".44"/></pattern>
@@ -40,8 +43,10 @@
 
 <!-- One shared street and building, not four disconnected scene cards. -->
 <path d="M0 0h620v520H0z" fill="url(#sky)"/><path d="M0 0h620v405H0z" fill="url(#skyGlow)"/>
+<path d="M0 0h620v325H0z" fill="url(#pigment)" opacity=".81"/>
 <path d="M0 0h620v520H0z" fill="url(#drawingGrid)" opacity=".5"/>
 <circle cx="477" cy="127" r="71" fill="url(#sun)" opacity=".82"/>
+<g opacity=".4" stroke="#f1cc9d" stroke-width=".65"><path d="M401 127a76 76 0 0 1 76-76m13 1a76 76 0 0 1 62 64"/><path d="M403 144a76 76 0 0 0 16 32m120-9a76 76 0 0 0 13-32m-75-88v-5m77 86h6"/><path d="M392 125h-10m-21 0h11m184 0h25M430 70l-8-6m104 3 9-5"/></g>
 <g stroke="#edbe95" stroke-width="1" opacity=".31"><path d="M374 90h171m-38 10h76m-178 38h150m-153 8h166m-65 30h71M16 103h81m-33 10h164m-198 27h85"/><path d="M420 129h104m-391 42h128m-201 7h199"/></g>
 <path d="M0 227h25v-21h12v-12h7v12h24v-26h28v29h18v10h21v-36h39v25h37v-12h29v31h27v-8h19v-32h48v16h29v-9h26v26h35v-30h56v17h24v-37h36v29h17v-12h34v26h28V316H0z" fill="#466365" opacity=".68"/>
 <path d="M0 263h29v-23h43v13h28v-14h20v-10h35v24h33v-18h24v22h38v-10h29v22h38v-40h32v17h40v10h27v-26h33v29h34v-15h41v-13h35v15h25v-22h22v12h25v116H0z" fill="#193d4a" opacity=".84"/>
@@ -58,6 +63,7 @@
 <path d="M182 379V178l158 37v199z" fill="url(#plaster)"/>
 <path d="m340 215 131-65v198l-131 66z" fill="url(#darkWall)" stroke="#c0b496" stroke-width="1.7"/>
 <path d="m343 215 128-65v198l-131 66z" fill="url(#plaster)"/>
+<path d="m470 153-127 63v52l127-80zM342 270l126-63v38l-126 78zM181 242l157 36v46l-157-63z" fill="url(#rake)"/>
 <path d="m96 210 95-57 160 37 126-61 8 13-144 71-156-38-83 45z" fill="url(#tile)" stroke="#ead0a2" stroke-width="1.5"/>
 <path d="m99 220 89-45 154 38 143-72v11l-143 75-154-39-89 45z" fill="#665e55" stroke="#b6a184" stroke-width="1.15"/>
 <path d="M100 267 179 227l161 39 131-64v8l-131 67-161-39-79 40z" fill="#dbc394" stroke="#f0cda0" stroke-width="1.18"/>
@@ -69,12 +75,13 @@
 <path d="m193 190 99 24v58l-99-23z" fill="#4f6d65" stroke="#e2c799" stroke-width="1.5"/>
 <path d="m197 194 91 23v50l-91-20z" fill="#38545a"/><path d="m203 248 75 16m-71-66v49m70-32v41" stroke="#8aa49b" opacity=".5"/>
 <ellipse class="glow" cx="251" cy="227" rx="60" ry="46" fill="url(#lamp)"/>
+<path class="glow" d="m247 232 17-3 46 46-29 18-47-19z" fill="url(#conduitPool)"/>
 <path d="M210 236v-17l13-7 27 5 2 8" stroke="#263c40" stroke-width="6" stroke-linejoin="round"/>
 <path d="M210 236v-17l13-7 27 5 2 8" stroke="#d3ad7e" stroke-width="2.4" stroke-linejoin="round"/>
 <path d="M204 232l15 3v16l-15-3z" fill="#a49e80" stroke="#ddc494" stroke-width="1.2"/><path d="m207 237 8 2m-8 3 8 2m-7 2 4 1" stroke="#293f45"/>
 <path d="m243 225 7-5 12 4 4 6-15 2z" fill="#665147" stroke="#d8be86" stroke-width="1.15"/>
 <path class="glow" d="m248 229 15 0-3 5-8 1z" fill="#fff3bb"/>
-<g class="spark" opacity="0" stroke="#fff0b2" stroke-width="1.7"><path d="m221 225 4 5 4-3m-2 5 5 1m-5-14 1 3"/></g>
+<g class="filament" opacity="0" stroke="#fff0b2" stroke-width="1.35"><path d="m254 240 1 5m7-7 3 3m-16-2-3 4"/></g>
 <path d="m219 260 14 4-13 8-12-3z" fill="#c38f57" stroke="#e6c499" stroke-width="1"/><path d="m218 267 21 5m-14-2-10 28m21-25-6 29m-12-24 14 3m-16 7 14 3" stroke="#a2b5a6" stroke-width="2"/>
 <g transform="translate(225 236) scale(.87)" color="#d4a770"><use href="#worker"/><g class="electric-arm"><path d="M11 18 14 5 18-4l-3-2-7 11L7 14" fill="#b27857" stroke="#4e4241" stroke-width="1.4"/><path d="m16-6 9-5 2 2-9 6" fill="#dfc192"/></g></g>
 <!-- Plumbing bay: pipe route, gate valve and a catch basin. -->
@@ -87,6 +94,7 @@
 <path d="M137 307v-14" stroke="#ddb984" stroke-width="3"/>
 <g class="turn"><ellipse cx="138" cy="292" rx="12" ry="6" fill="#4f4742" stroke="#f6b569" stroke-width="2.2"/><path d="M128 295l20-6m-10-3v11" stroke="#eeba7c" stroke-width="1.4"/></g>
 <path d="m148 348 18-8 10 4-19 10z" fill="#a5b9a1" stroke="#e8d2a3" stroke-width=".9"/><path d="m150 348 15-6 7 2-16 7z" fill="#396867"/><path class="water" d="m155 334 1 13m4-14v11" stroke="#8bd5bc" stroke-width="1.55" stroke-linecap="round"/>
+<path class="water" d="m154 349 7-3m-4 5 8-3" stroke="#92b5a5" stroke-width=".85" stroke-linecap="round"/>
 <g transform="translate(147 344) scale(.86)" color="#619887"><use href="#worker"/><path d="M-9 28-17 15-16 1l3-2 3 4-3 9 8 7" fill="#9b654e" stroke="#263e3d" stroke-width="1.25"/><path d="m-12 3 7-16m-2 5 4-5-2-4-4 4" stroke="#c6c3a0" stroke-width="2" stroke-linecap="round"/></g>
 <path d="m113 396 19 6 16-6-19-6z" fill="#8a967e" stroke="#bdb898" stroke-width=".75"/><path d="m116 397 3 10 15 4 10-12" fill="#294650" stroke="#819c91" stroke-width="1.2"/>
 <!-- The same structure continues into the living street and the mason's wall. -->
@@ -120,7 +128,7 @@
   <path d="m445 142 11-6v10l-11 6z" fill="#8d5243" stroke="#e5a971" stroke-width="1"/>
   <path d="m358 125 79 18m-70-22-3 3m67 12-3 4" stroke="#774b44" stroke-width="1.1"/>
 </g>
-<g transform="translate(457 119) scale(.83)" color="#b89358"><use href="#worker"/><path d="m-8 15-8 5-9-9-3 4 12 13 12-5" fill="#a67454" stroke="#5d4440" stroke-width="1.5"/><path d="m-28 10-16 20" stroke="#efd295" stroke-width="1.3"/></g>
+<g transform="translate(457 119) scale(.83)" color="#b89358"><use href="#worker"/><g class="guide-arm"><path d="m-8 15-8 5-9-9-3 4 12 13 12-5" fill="#a67454" stroke="#5d4440" stroke-width="1.5"/><path d="m-28 10-16 20" stroke="#efd295" stroke-width="1.3"/></g></g>
 <path d="m350 157 17 4m72 2 15 4m-141 19 11 4m131-11 14-8m-274 12 4 2m98 206 2-4" stroke="#ebd0a0" stroke-width="1.2"/>
 <!-- Engraver's index: number badges match the trade buttons below the picture. -->
 <g font-family="monospace" font-size="12" text-anchor="middle" font-weight="700" fill="#fff3cf">
