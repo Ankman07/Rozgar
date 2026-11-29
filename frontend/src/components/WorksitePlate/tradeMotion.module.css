@@ -1,0 +1,145 @@
+.ink {
+  --shadow-ink: rgb(23 25 40 / .94);
+  --steel-matte: rgb(89 92 108);
+  --steel-plane: rgb(48 55 74);
+  --steel-highlight: rgb(190 207 223 / .86);
+  --sling-bronze: rgb(193 112 67);
+  --metal-edge: rgb(242 191 124);
+  --metal-light: rgb(255 234 160);
+  --metal-shade: rgb(238 165 98 / .78);
+  --copper-strong: rgb(247 123 65);
+  --signal-light: rgb(170 249 227);
+  --signal-mid: rgb(96 223 199);
+  --signal-strong: rgb(23 94 91);
+  --mortar-light: rgb(248 222 174);
+  --mortar-mid: rgb(170 143 109);
+  --mortar-shadow: rgb(129 91 62);
+  --trowel-sand: rgb(199 174 152);
+  --trowel-outline: rgb(65 53 45);
+  display: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ink[data-playing='true'] { display: block; }
+  .ledger { stroke-dasharray: 1; animation: pull-traces 4.15s .12s both infinite; }
+  .spanner { animation: seat-wrench 4.15s .12s both infinite; }
+  .pipeTrace { stroke-dasharray: .22 .78; animation: test-pressure 4.15s .12s both infinite; }
+  .gripTick { stroke-dasharray: 1; animation: grip-ticks 4.15s .12s both infinite; }
+  .seal { animation: settle-seal 4.15s .12s both infinite; }
+  .meterGlow { animation: meter 3.95s .14s both infinite; }
+  .probe { animation: place-probe 3.95s .14s both infinite; }
+  .meterNeedle { stroke-dasharray: 1; animation: needle 3.95s .14s both infinite; }
+  .currentTrack { stroke-dasharray: .16 .84; animation: test-current 3.95s .14s both infinite; }
+  .relay { stroke-dasharray: 1; animation: relay-settle 3.95s .14s both infinite; }
+  .relayGlow { animation: relay-dot 3.95s .14s both infinite; }
+  .mortar { stroke-dasharray: 1; animation: lay-mortar 4.1s .14s both infinite; }
+  .trowel { animation: trowel-pass 4.1s .14s both infinite; }
+  .dust { animation: mortar-grit 4.1s calc(.20s + var(--lag)) both infinite; }
+  .liftScene { animation: redraw-rig 4.1s .12s both infinite; }
+  .slungSteel { animation: settle-load 4.1s .12s both infinite; }
+  .takeup { transform-origin: 433px 47px; animation: stretch-cable 4.1s .12s both infinite; }
+  .rimLight { stroke-dasharray: .22 .78; animation: steel-rim 4.1s .12s both infinite; }
+  .liftRush { animation: lift-rush 4.1s .12s both infinite; }
+
+  @keyframes seat-wrench {
+    0%, 13%, 81%, 100% { opacity: 0; transform: rotate(-3deg); }
+    22% { opacity: .94; transform: rotate(-5deg); }
+    51%, 66% { opacity: .96; transform: rotate(5.5deg); }
+    78% { opacity: 0; transform: rotate(0); }
+  }
+  @keyframes pull-traces {
+    0%, 16% { opacity: 0; stroke-dashoffset: 1; }
+    37% { opacity: .72; }
+    56%, 100% { opacity: 0; stroke-dashoffset: 0; }
+  }
+  @keyframes test-pressure {
+    0%, 43% { opacity: 0; stroke-dashoffset: 1; }
+    57% { opacity: .8; }
+    76%, 100% { opacity: 0; stroke-dashoffset: 0; }
+  }
+  @keyframes grip-ticks {
+    0%, 38%, 70%, 100% { opacity: 0; }
+    48% { opacity: .88; stroke-dashoffset: 0; }
+    61% { opacity: 0; stroke-dashoffset: -1; }
+  }
+  @keyframes settle-seal {
+    0%, 48%, 95%, 100% { opacity: 0; }
+    62%, 70% { opacity: .9; }
+  }
+  @keyframes place-probe {
+    0%, 15%, 88%, 100% { opacity: 0; transform: translateX(-3px); }
+    25% { opacity: .78; }
+    48%, 71% { opacity: .92; transform: translateX(4px); }
+  }
+  @keyframes meter {
+    0%, 16%, 89%, 100% { opacity: 0; }
+    30%, 65% { opacity: .65; }
+  }
+  @keyframes needle {
+    0%, 20% { opacity: 0; stroke-dashoffset: 1; }
+    47%, 72% { opacity: 1; stroke-dashoffset: 0; }
+    84%, 100% { opacity: 0; stroke-dashoffset: 0; }
+  }
+  @keyframes test-current {
+    0%, 28% { opacity: 0; stroke-dashoffset: 1; }
+    36% { opacity: .85; }
+    65%, 100% { opacity: 0; stroke-dashoffset: 0; }
+  }
+  @keyframes relay-settle {
+    0%, 57% { opacity: 0; stroke-dashoffset: 1; }
+    68% { opacity: .85; stroke-dashoffset: 0; }
+    86%, 100% { opacity: 0; stroke-dashoffset: 0; }
+  }
+  @keyframes relay-dot {
+    0%, 59%, 90%, 100% { opacity: 0; }
+    68%, 78% { opacity: .88; }
+  }
+  @keyframes lay-mortar {
+    0%, 21% { opacity: 0; stroke-dashoffset: 1; }
+    30% { opacity: .88; }
+    56%, 70% { opacity: .88; stroke-dashoffset: 0; }
+    88%, 100% { opacity: 0; stroke-dashoffset: 0; }
+  }
+  @keyframes trowel-pass {
+    0%, 12% { opacity: 0; transform: translate(-3px, -2px) rotate(-3deg); }
+    24% { opacity: .91; transform: translate(-2px, -1px) rotate(-2deg); }
+    58% { opacity: .94; transform: translate(9px, 6px) rotate(4deg); }
+    72%, 100% { opacity: 0; transform: translate(10px, 6px) rotate(5deg); }
+  }
+  @keyframes mortar-grit {
+    0%, 36% { opacity: 0; transform: none; }
+    43% { opacity: .83; }
+    63% { opacity: .58; transform: translate(var(--drift), var(--lift)); }
+    83%, 100% { opacity: 0; transform: translate(calc(var(--drift) * 1.4), -1px); }
+  }
+  @keyframes redraw-rig {
+    0%, 12%, 93%, 100% { opacity: 0; }
+    25%, 76% { opacity: 1; }
+  }
+  @keyframes settle-load {
+    0%, 19% { transform: translate(-1px, -2px) rotate(-.6deg); }
+    51% { transform: translate(3px, 14px) rotate(.65deg); }
+    65% { transform: translate(1px, 10px) rotate(.25deg); }
+    82%, 100% { transform: none; }
+  }
+  @keyframes stretch-cable {
+    0%, 19%, 82%, 100% { transform: scaleY(1); }
+    51% { transform: scaleY(1.53); }
+    65% { transform: scaleY(1.31); }
+  }
+  @keyframes steel-rim {
+    0%, 40% { opacity: 0; stroke-dashoffset: 1; }
+    58% { opacity: .76; }
+    84%, 100% { opacity: 0; stroke-dashoffset: 0; }
+  }
+  @keyframes lift-rush {
+    0%, 26% { opacity: 0; transform: translateY(-12px); }
+    39% { opacity: .62; }
+    69%, 100% { opacity: 0; transform: translateY(16px); }
+  }
+}

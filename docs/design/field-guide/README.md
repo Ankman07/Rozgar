@@ -4,13 +4,17 @@ Rozgar helps a worker find and apply for a job and a contractor post a vacancy a
 
 ## Review in five minutes
 
-1. **Open `/` as a guest.** Follow **Find work** without signing in, or **Post a job** to enter the two-step contractor registration. Four separate illustrations change on their own when the hero is on screen. Pause, next and previous controls are available without gesturing or waiting; reduced motion starts still. In the field guide below, switching roles changes the instructions, drawing and destination together.
+1. **Open `/` as a guest.** Follow **Find work** without signing in, or **Post a job** to enter the two-step contractor registration. Four anime-style trade illustrations slide in on their own when the hero is on screen. The artwork has no visible controls or captions. Hover pauses it; when keyboard focus outlines the frame, Space or Enter toggles a persistent pause. Reduced motion stays on a still. In the field guide below, switching roles changes the instructions, drawing and destination together.
 2. **Open `/jobs`.** Pick a trade or open the additional filters, then remove one filter without clearing the rest. Copy the address into a new tab or use Back. The query is the source of truth. The example cards in the screenshots come from local fixtures, not current vacancies. The error, empty and loading views are distinct.
 3. **Open `/signup` and `/login`.** A worker has three registration steps, a contractor two. The existing validation, CAPTCHA and recovery messages remain in place. A new visitor can still read the board without a CAPTCHA.
 4. **As a contractor, open Job Posting.** The typeset listing preview uses the same form values as the submission: company, title, location, pay, pay period, skills and description. Typing does not publish a job. The preview opens by default on larger screens and folds away on phones; **Post Job** is still the publish action. As a worker, the dashboard retains Browse Jobs, Apply and application status.
 5. **Scroll to “Two sides. One mark.”** The orange and navy sides move together as this section comes into view and separate again as you scroll back up. A reduced-motion browser shows the supplied mark already assembled. There is no video or replay control.
 
 ## Screenshots from the application
+
+### Anime trade carousel
+
+[Desktop](anime-trades/home-desktop.webp) · [Phone](anime-trades/home-phone.webp) · [All four slides](anime-trades/four-slides.webp)
 
 ### Four trades and the scroll-assembled mark
 
