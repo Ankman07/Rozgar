@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import Button from '../Button';
 import Inputs from '../Inputs';
 import { jobs as jobsApi } from '../../services/api';
 import { formatPay, splitSkills } from '../../utils/helpers/jobs';
 import { useCountdown } from '../../utils/hooks/useCountdown';
+import { ActiveFilters, TradeShortcuts } from './SearchTools';
 import styles from './jobSearch.module.css';
+import desk from './searchDesk.module.css';
 
 const DEBOUNCE_MS = 300;
 
@@ -36,6 +38,8 @@ const normalizeText = (draft) => ({
 // The whole search lives in the URL (?q=welder&location=pune&page=3), so it survives a reload and can be shared.
 // `renderAction(job)` adds a button or link to each result, for example "Apply".
 const JobSearch = ({ renderAction }) => {
+  const resultsId = useId();
+  const resultsHeading = useRef(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const urlText = readText(searchParams);
   const period = searchParams.get('period') ?? '';
@@ -135,101 +139,158 @@ const JobSearch = ({ renderAction }) => {
 
   const onText = (e) => setDraft({ ...draft, [e.target.name]: e.target.value });
   const goToPage = (next) => update({ page: next > 1 ? String(next) : '' }, { replace: false });
+  // Apply explicit filter changes immediately, including any text the user typed less than
+  // 300 ms ago. Using the same URL writer preserves pagination reset and sort dependencies.
+  const editFilter = (fields, extras = {}) => {
+    const next = { ...draft, ...fields };
+    const text = normalizeText(next);
+    setDraft(next);
+    update({ ...text, skill: splitSkills(text.skill), ...extras });
+  };
 
   const jobs = result?.data ?? [];
   const pastEnd = result && result.data.length === 0 && result.total > 0;
+  const activeRefinements = [draft.skill, draft.minPay, draft.maxPay, period, sort].filter(Boolean).length;
+  // A shared URL with an advanced filter should show that control the first time the page opens.
+  const [expanded, setExpanded] = useState(() => activeRefinements > 0);
+  const settled = !loading && !error && !limited && Boolean(result);
 
   return (
-    <div>
-      <form className={styles.filters} onSubmit={(e) => e.preventDefault()}>
-        <Inputs label="Search:" id="q" type="search" placeholder="e.g. welder" value={draft.q} onChange={onText} />
-        <Inputs label="Location:" id="location" type="text" placeholder="e.g. Pune" value={draft.location} onChange={onText} />
-        <Inputs
-          label="Skills (comma-separated, all needed):"
-          id="skill"
-          type="text"
-          placeholder="e.g. welding, steel fixing"
-          value={draft.skill}
-          onChange={onText}
-        />
-        <Inputs label="Pay from:" id="minPay" type="number" min="0" value={draft.minPay} onChange={onText} />
-        <Inputs label="Pay up to:" id="maxPay" type="number" min="0" value={draft.maxPay} onChange={onText} />
-        <Inputs
-          label="Pay period:"
-          id="period"
-          options={PERIODS}
-          placeholder="Any"
-          value={period}
-          onChange={(e) => update({ period: e.target.value })}
-        />
-        <div className={styles.group}>
-          <label htmlFor="sort">Sort by:</label>
-          <select id="sort" name="sort" value={sort === 'relevance' ? '' : sort} onChange={(e) => update({ sort: e.target.value })}>
-            <option value="">{draft.q ? 'Best match' : 'Newest'}</option>
-            {draft.q && <option value="newest">Newest</option>}
-            <option value="payHigh" disabled={!period}>
-              Highest pay{period ? '' : ' (choose a pay period)'}
-            </option>
-          </select>
-        </div>
-      </form>
-
-      {error && (
-        <p role="alert" className={styles.error}>
-          {error}
-        </p>
-      )}
-
-      {limited && (
-        <p role="status" className={styles.muted}>
-          You are searching a little fast. Please wait
-          {wait.remaining > 0 ? ` ${wait.remaining} ${wait.remaining === 1 ? 'second' : 'seconds'}` : ' a moment'}, then{' '}
-          <Button small variant="secondary" disabled={wait.remaining > 0} onClick={() => setRetryKey((key) => key + 1)}>
-            Try again
-          </Button>
-        </p>
-      )}
-
-      <div className={styles.summary} aria-live="polite">
-        {loading ? 'Searching...' : result && `${result.total} ${result.total === 1 ? 'job' : 'jobs'} found`}
-      </div>
-
-      {!loading && !error && jobs.length === 0 && !pastEnd && <p className={styles.muted}>No jobs match your search.</p>}
-      {!loading && pastEnd && (
-        <p className={styles.muted}>
-          There are no jobs on page {page}. <Button small variant="secondary" onClick={() => goToPage(1)}>Go to page 1</Button>
-        </p>
-      )}
-
-      <ul className={styles.list}>
-        {jobs.map((job) => (
-          <li key={job._id} className={styles.item}>
-            <div>
-              <strong>{job.title}</strong>
-              {job.postedBy?.companyName && ` - ${job.postedBy.companyName}`}
-              <div className={styles.meta}>
-                {[job.location, formatPay(job.pay), job.skills?.length ? job.skills.join(', ') : ''].filter(Boolean).join(' | ')}
+    <div className={desk.sheet}>
+      <div className={desk.layout}>
+        <form role="search" aria-label="Job search" className={`${styles.filters} ${desk.filters}`} onSubmit={(e) => e.preventDefault()}>
+          <div className={desk.panelTitle}>
+            <i aria-hidden="true" /><h2>Filter desk</h2>
+            <a href={`#${resultsId}`} className={desk.jump}>Jump to listings <span aria-hidden="true">↓</span></a>
+          </div>
+          <div className={styles.primaryFields}>
+            <Inputs label="Search:" id="q" type="search" placeholder="e.g. welder" value={draft.q} onChange={onText} />
+            <Inputs label="Location:" id="location" type="text" placeholder="e.g. Pune" value={draft.location} onChange={onText} />
+          </div>
+          <TradeShortcuts onSelect={(keyword) => editFilter({ q: keyword })} />
+          <details open={expanded} onToggle={(event) => setExpanded(event.currentTarget.open)} className={styles.refine}>
+            <summary>Filters and sort <span>{activeRefinements ? `${activeRefinements} active` : 'Skills, pay & order'}</span></summary>
+            <div className={styles.extra}>
+              <Inputs
+                label="Skills (comma-separated, all needed):"
+                id="skill"
+                type="text"
+                placeholder="e.g. welding, steel fixing"
+                value={draft.skill}
+                onChange={onText}
+              />
+              <Inputs label="Pay from:" id="minPay" type="number" min="0" value={draft.minPay} onChange={onText} />
+              <Inputs label="Pay up to:" id="maxPay" type="number" min="0" value={draft.maxPay} onChange={onText} />
+              <Inputs
+                label="Pay period:"
+                id="period"
+                options={PERIODS}
+                placeholder="Any"
+                value={period}
+                onChange={(e) => update({ period: e.target.value })}
+              />
+              <div className={styles.group}>
+                <label htmlFor="sort">Sort by:</label>
+                <select id="sort" name="sort" value={sort === 'relevance' ? '' : sort} onChange={(e) => update({ sort: e.target.value })}>
+                  <option value="">{draft.q ? 'Best match' : 'Newest'}</option>
+                  {draft.q && <option value="newest">Newest</option>}
+                  <option value="payHigh" disabled={!period}>
+                    Highest pay{period ? '' : ' (choose a pay period)'}
+                  </option>
+                </select>
               </div>
-              <div className={styles.description}>{job.description}</div>
             </div>
-            {renderAction && <div className={styles.action}>{renderAction(job)}</div>}
-          </li>
-        ))}
-      </ul>
+          </details>
+        </form>
+        <div className={desk.results}>
+          <header className={desk.resultsHead}>
+            <p className={desk.label}><span aria-hidden="true" /> Work index</p>
+            <div className={desk.titleRow}>
+              <h2 id={resultsId} ref={resultsHeading} tabIndex="-1">Job listings</h2>
+              <div className={styles.summary} aria-live="polite">
+                {loading ? 'Searching...' : settled && `${result.total} ${result.total === 1 ? 'job' : 'jobs'} found`}
+              </div>
+            </div>
+          </header>
+          <ActiveFilters text={urlText} period={period} sort={sort} onEdit={(fields, extras) => {
+            editFilter(fields, extras);
+            // The chip that held keyboard focus disappears. Anchor that focus in the updated results.
+            resultsHeading.current?.focus({ preventScroll: true });
+          }} />
 
-      {result && result.totalPages > 1 && (
-        <div className={styles.pager}>
-          <Button small variant="secondary" disabled={page <= 1 || loading} onClick={() => goToPage(page - 1)}>
-            Previous
-          </Button>
-          <span>
-            Page {Math.min(page, result.totalPages)} of {result.totalPages}
-          </span>
-          <Button small variant="secondary" disabled={page >= result.totalPages || loading} onClick={() => goToPage(page + 1)}>
-            Next
-          </Button>
+          {error && (
+            <p role="alert" className={styles.error}>
+              {error} <Button small variant="secondary" onClick={() => setRetryKey((key) => key + 1)}>Retry search</Button>
+            </p>
+          )}
+
+          {limited && (
+            <p role="status" className={styles.muted}>
+              You are searching a little fast. Please wait
+              {wait.remaining > 0 ? ` ${wait.remaining} ${wait.remaining === 1 ? 'second' : 'seconds'}` : ' a moment'}, then{' '}
+              <Button small variant="secondary" disabled={wait.remaining > 0} onClick={() => setRetryKey((key) => key + 1)}>
+                Try again
+              </Button>
+            </p>
+          )}
+
+          {settled && jobs.length === 0 && !pastEnd && (
+            <div className={desk.empty}>
+              <span className={desk.emptyIcon} aria-hidden="true" />
+              <strong>No jobs match your search.</strong>
+              <p>{Object.values(urlText).some(Boolean) || period || sort
+                ? 'Try a different trade, broaden the location, or remove a filter.'
+                : 'New openings will appear here when contractors post them.'}</p>
+            </div>
+          )}
+          {settled && pastEnd && (
+            <p className={styles.muted}>
+              There are no jobs on page {page}. <Button small variant="secondary" onClick={() => goToPage(1)}>Go to page 1</Button>
+            </p>
+          )}
+
+          <ul className={styles.list}>
+            {settled && jobs.map((job) => (
+              <li key={job._id} className={styles.item}>
+                <div className={styles.cardBody}>
+                  {job.postedBy?.companyName && <div className={styles.company}>{job.postedBy.companyName}</div>}
+                  <strong className={styles.title}>{job.title}</strong>
+                  {(job.location || job.pay) && (
+                    <dl className={styles.facts}>
+                      {job.pay && <div className={styles.pay}><dt>Pay</dt><dd>{formatPay(job.pay)}</dd></div>}
+                      {job.location && <div><dt>Location</dt><dd>{job.location}</dd></div>}
+                    </dl>
+                  )}
+                  <div className={styles.description}>{job.description}</div>
+                  {job.skills?.length > 0 && (
+                    <div className={styles.skills}>
+                      <span aria-hidden="true">Skills</span>
+                      <ul aria-label="Skills" role="list">
+                        {job.skills.map((skill, index) => <li key={index}>{skill}</li>)}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+                {renderAction && <div className={styles.action}>{renderAction(job)}</div>}
+              </li>
+            ))}
+          </ul>
+
+          {settled && result.totalPages > 1 && (
+            <div className={styles.pager}>
+              <Button small variant="secondary" disabled={page <= 1 || loading} onClick={() => goToPage(page - 1)}>
+                Previous
+              </Button>
+              <span>
+                Page {Math.min(page, result.totalPages)} of {result.totalPages}
+              </span>
+              <Button small variant="secondary" disabled={page >= result.totalPages || loading} onClick={() => goToPage(page + 1)}>
+                Next
+              </Button>
+            </div>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 };

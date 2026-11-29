@@ -1,0 +1,32 @@
+@font-face {
+  font-family: 'Rozgar Wordmark';
+  src: url('/fonts/noto-sans-rozgar-wordmark.woff2') format('woff2');
+  font-style: normal; font-weight: 400; font-display: swap;
+}
+@font-face {
+  font-family: 'Rozgar Sans';
+  src: url('/fonts/noto-sans-regular.woff2') format('woff2');
+  font-style: normal; font-weight: 400; font-display: swap;
+}
+@font-face {
+  font-family: 'Rozgar Sans';
+  src: url('/fonts/noto-sans-bold.woff2') format('woff2');
+  font-style: normal; font-weight: 700; font-display: swap;
+}
+@font-face {
+  font-family: 'Rozgar Editorial';
+  src: url('/fonts/noto-serif-display-italic.woff2') format('woff2');
+  font-style: italic; font-weight: 400; font-display: swap;
+}
+@font-face {
+  font-family: 'Rozgar Hindi';
+  src: url('/fonts/noto-sans-devanagari.woff2') format('woff2');
+  font-style: normal; font-weight: 400; font-display: swap;
+  unicode-range: U+0900-097F,U+1CD0-1CFF,U+200C-200D,U+20A8,U+20B9,U+25CC,U+A8E0-A8FF;
+}
+@font-face {
+  font-family: 'Rozgar Hindi';
+  src: url('/fonts/noto-sans-devanagari-bold.woff2') format('woff2');
+  font-style: normal; font-weight: 700; font-display: swap;
+  unicode-range: U+0900-097F,U+1CD0-1CFF,U+200C-200D,U+20A8,U+20B9,U+25CC,U+A8E0-A8FF;
+}

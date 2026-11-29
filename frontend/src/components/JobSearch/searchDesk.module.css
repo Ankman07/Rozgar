@@ -1,0 +1,116 @@
+.sheet {
+  container: search-sheet / inline-size;
+}
+.layout {
+  display: grid;
+  gap: clamp(1.35rem, 3vw, 2.25rem);
+  align-items: start;
+}
+.filters { min-inline-size: 0; }
+.panelTitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .68rem;
+  margin-block-end: 1.05rem;
+}
+.panelTitle h2 {
+  margin: 0;
+  color: var(--color-ink);
+  font: 690 1.36rem/1.25 var(--font-display);
+  letter-spacing: -.035em;
+}
+/* A three-stop vernier, not a button. It reads as the visual key to the controls. */
+.panelTitle i {
+  inline-size: 1.55rem;
+  block-size: 1.55rem;
+  background:
+    radial-gradient(circle at 32% 29%, var(--color-teal) 0 2px, transparent 2.5px),
+    radial-gradient(circle at 70% 50%, var(--color-teal) 0 2px, transparent 2.5px),
+    radial-gradient(circle at 42% 71%, var(--color-teal) 0 2px, transparent 2.5px),
+    repeating-linear-gradient(to bottom, transparent 0 calc(21% - 1px), var(--color-teal) 21%, transparent calc(21% + 1px) 22%);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 100% 67%;
+  background-repeat: no-repeat;
+  background-position: center;
+}
+.suggestions { padding-block: .15rem .8rem; }
+.suggestions > span,
+.label {
+  color: var(--color-teal);
+  font: 650 .72rem/1.45 var(--font-mono);
+  letter-spacing: .075em;
+  text-transform: uppercase;
+}
+.tradeButtons { display: flex; flex-wrap: wrap; gap: .1rem .35rem; }
+.tradeButtons button,
+.chips button {
+  max-inline-size: 100%;
+  min-block-size: 44px;
+  display: inline-flex;
+  align-items: center;
+  padding: .24rem .5rem;
+  color: var(--color-ink);
+  border: 0;
+  border-radius: .25rem;
+  background: transparent;
+  cursor: pointer;
+  font: 600 .875rem/1.35 var(--font-body);
+}
+.tradeButtons button {
+  text-decoration: underline;
+  text-underline-offset: .22em;
+  text-decoration-color: var(--color-border-strong);
+}
+.tradeButtons button:first-child { margin-inline-start: -.5rem; }
+.tradeButtons button:hover,
+.tradeButtons button:focus-visible { color: var(--color-teal); text-decoration-color: currentColor; background: var(--color-teal-soft); }
+.jump {
+  display: inline-flex; align-items: center; gap: .45rem;
+  margin-inline-start: auto; white-space: nowrap;
+  min-height: 44px; color: var(--color-link); font-size: .88rem; font-weight: 630;
+}
+.jump span { text-decoration: none; }
+.results { min-width: 0; scroll-margin-block-start: var(--space-4); }
+.resultsHead { border-block-start: 3px double var(--color-teal); padding-block: .7rem 1rem; }
+.label { display: flex; align-items: center; gap: .5rem; margin: 0 0 .35rem; }
+.label span { display: block; width: .8rem; height: .8rem; border: 1px solid currentColor; border-radius: 50%; background: radial-gradient(circle, currentColor 0 1.5px, transparent 2px); }
+.titleRow { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .4rem 1rem; }
+.titleRow h2 { margin: 0; color: var(--color-ink); font: 700 clamp(1.8rem, 4.5vw, 2.6rem)/1.1 var(--font-display); letter-spacing: -.05em; }
+.titleRow > div { margin: 0; color: var(--color-text-muted); }
+.applied {
+  padding: .45rem .8rem .55rem;
+  margin-block-end: .85rem;
+  border-inline-start: 2px solid var(--color-teal);
+  background: var(--color-teal-soft);
+}
+.appliedHead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .2rem .7rem; }
+.appliedHead strong { font-size: .85rem; font-weight: 750; color: var(--color-ink); }
+.clear { min-height: 44px; border: 0; padding: 0 .15rem; background: transparent; color: var(--color-teal); font: 650 .8rem/1.4 var(--font-body); text-decoration: underline; text-underline-offset: .22em; }
+.chips { display: flex; flex-wrap: wrap; gap: .1rem .3rem; }
+.chips button { gap: .45rem; border: 1px solid var(--color-border-strong); background: var(--color-surface); text-align: start; font-weight: 450; }
+.chips button b { font-weight: 650; }
+.chips button > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.chips button:hover,.chips button:focus-visible { border-color: var(--color-teal); color: var(--color-teal); }
+.cross { flex: none; color: var(--color-teal); font-size: 1.1rem; line-height: 1; }
+.empty {
+  position: relative; padding: 1.8rem 1.3rem 1.8rem 4.1rem;
+  color: var(--color-ink); background: var(--color-surface-soft);
+  border: 1px dashed var(--color-border-strong);
+}
+.empty strong { font: 650 1.09rem/1.4 var(--font-display); }
+.empty p { margin: .4rem 0 0; max-width: 48ch; color: var(--color-text-muted); line-height: 1.6; }
+.emptyIcon {
+  position: absolute; inset-inline-start: 1.3rem; top: 2rem; width: 1.3rem; height: 1.3rem;
+  border: 2px solid var(--color-teal); border-radius: 50%; background: var(--color-teal-soft);
+}
+.emptyIcon::after { content: ""; position: absolute; width: .6rem; height: 2px; background: var(--color-teal); inset-inline-end: -.45rem; bottom: -.22rem; transform: rotate(45deg); }
+@container search-sheet (min-width: 760px) {
+  .layout { grid-template-columns: minmax(15rem, .68fr) minmax(0, 1.55fr); }
+  .filters { padding: 1.15rem; }
+  .filters > div:not(.panelTitle, .suggestions),
+  .filters details > div { grid-template-columns: minmax(0, 1fr); }
+  .jump { display: none; }
+}
+@media (forced-colors: active) {
+  .panelTitle i { border: 1px solid CanvasText; }
+}

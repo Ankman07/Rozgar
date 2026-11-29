@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { homeFor, useAuth } from '../../auth/AuthContext';
 import Button from '../../components/Button';
 import Inputs from '../../components/Inputs';
 import TurnstileWidget from '../../components/TurnstileWidget';
+import { AccessLayout } from '../../components/WorkPages';
 import { captchaMessage } from '../../utils/captchaMessages';
 import { useCountdown } from '../../utils/hooks/useCountdown';
 import styles from './signup.module.css';
@@ -28,6 +29,7 @@ const LANGUAGES = ['English', 'Hindi', 'Tamil', 'Telugu', 'Kannada', 'Malayalam'
 }));
 
 const MAX_STEPS = { laborer: 3, contractor: 2 };
+const STEP_LABELS = { laborer: ['Account', 'Skills', 'Preferences'], contractor: ['Business', 'Job details'] };
 
 // The form fields that go into `profile` in the register request. The names match the API.
 const PROFILE_FIELDS = {
@@ -64,7 +66,9 @@ const INITIAL_FORM = {
 const Signup = () => {
   const navigate = useNavigate();
   const { user, register } = useAuth();
-  const [tab, setTab] = useState('laborer');
+  const [searchParams] = useSearchParams();
+  // “Post a job” may preselect the public contractor form. Never pass an arbitrary role to registration.
+  const [tab, setTab] = useState(() => searchParams.get('role') === 'contractor' ? 'contractor' : 'laborer');
   const [step, setStep] = useState(1);
   const [form, setForm] = useState(INITIAL_FORM);
   const [submitting, setSubmitting] = useState(false);
@@ -146,21 +150,23 @@ const Signup = () => {
   );
 
   return (
-    <div className={styles.container}>
-      <div className={styles.header}>
+    <AccessLayout signup>
+      <header className={styles.header}>
+        <p className={styles.kicker}>New account</p>
         <h1>Registration Portal</h1>
-        <p>A unified platform for laborers and contractors</p>
-      </div>
+        <p className={styles.intro}>Choose Laborer to find work or Contractor to post jobs.</p>
+      </header>
       <div className={styles.content}>
         {/* The live site is a public portfolio demo, and this form asks for an Aadhaar number and a PAN. */}
         <p role="note" className={styles.demoNotice}>
           This is a portfolio demo. Do not enter real identity numbers or personal data.
         </p>
-        <div className={styles.tabs}>
+        <div role="group" aria-label="Account type" className={styles.tabs}>
           {['laborer', 'contractor'].map((t) => (
             <button
               key={t}
               type="button"
+              aria-pressed={tab === t}
               className={`${styles.tabButton} ${tab === t ? styles.active : ''}`}
               onClick={() => switchTab(t)}
             >
@@ -169,11 +175,15 @@ const Signup = () => {
           ))}
         </div>
         <div className={styles.progressBar}>
-          {[1, 2, 3].map((n) => (
-            <div key={n} className={`${styles.progressStep} ${n <= step ? styles.active : ''}`}>
-              {n}
-            </div>
-          ))}
+          <p aria-live="polite">Step {step} of {MAX_STEPS[tab]}</p>
+          <ol aria-label="Registration progress">
+            {STEP_LABELS[tab].map((label, i) => (
+              <li key={label} aria-current={i + 1 === step ? 'step' : undefined}
+                  className={i + 1 <= step ? styles.reached : undefined}>
+                {label}
+              </li>
+            ))}
+          </ol>
         </div>
         <form onSubmit={onSubmit}>
           {step === 1 && (
@@ -287,7 +297,7 @@ const Signup = () => {
           </div>
         </form>
       </div>
-    </div>
+    </AccessLayout>
   );
 };
 

@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -28,12 +28,12 @@ const page = (...titles) => ({
   totalPages: 1,
 });
 
-const setup = () => {
+const setup = (url = '/jobs') => {
   // delay: null makes user-event act at once, without waiting on any timer between keystrokes. With fake timers
   // that is what keeps typing from moving the clock: the debounce can only fire when this test advances it.
   const user = userEvent.setup({ delay: null });
   render(
-    <MemoryRouter initialEntries={['/jobs']}>
+    <MemoryRouter initialEntries={[url]}>
       <JobSearch />
     </MemoryRouter>
   );
@@ -51,6 +51,73 @@ afterEach(() => vi.useRealTimers());
 const settle = (ms) => act(async () => vi.advanceTimersByTime(ms));
 
 describe('JobSearch', () => {
+  it('labels published job facts and never invents missing pay, location or skills', async () => {
+    setup();
+    const result = page('Site electrician', 'First-year apprentice');
+    Object.assign(result.data[0], {
+      pay: { min: 850, max: 1050, period: 'day' },
+      skills: ['Wiring', 'Control panel maintenance'],
+    });
+    delete result.data[1].location;
+    await act(async () => api.requests[0].resolve(result));
+
+    const paid = screen.getByText('Site electrician').closest('li');
+    const facts = within(paid);
+    expect(facts.getByText('Pay').tagName).toBe('DT');
+    expect(facts.getByText('850-1050 per day').tagName).toBe('DD');
+    expect(facts.getByText('Location').tagName).toBe('DT');
+    expect(facts.getByText('Pune').tagName).toBe('DD');
+    expect(within(facts.getByRole('list', { name: 'Skills' })).getAllByRole('listitem')).toHaveLength(2);
+    expect(facts.getByText('Control panel maintenance')).toBeInTheDocument();
+
+    const noFacts = within(screen.getByText('First-year apprentice').closest('li'));
+    expect(noFacts.queryByText('Pay')).not.toBeInTheDocument();
+    expect(noFacts.queryByText('Location')).not.toBeInTheDocument();
+    expect(noFacts.queryByRole('list', { name: 'Skills' })).not.toBeInTheDocument();
+  });
+
+  it('a trade shortcut keeps a pending location and sends one new search', async () => {
+    const user = setup('/jobs?page=3');
+    await act(async () => api.requests[0].resolve(page()));
+    await user.type(screen.getByLabelText('Location:'), 'Nagpur');
+    await user.click(screen.getByRole('button', { name: 'Welding' }));
+    expect(api.requests).toHaveLength(2);
+    expect(api.requests.at(-1).params).toMatchObject({ q: 'welder', location: 'Nagpur', page: null });
+    await settle(400);
+    expect(api.requests).toHaveLength(2);
+  });
+
+  it('edits a shared search without leaving an invalid highest-pay sort behind', async () => {
+    const user = setup('/jobs?q=electrician&period=day&minPay=550&sort=payHigh&location=Pune');
+    await act(async () => api.requests[0].resolve(page()));
+    await user.click(screen.getByRole('button', { name: /remove pay filter/i }));
+    expect(api.requests.at(-1).params).toMatchObject({ q: 'electrician', location: 'Pune', minPay: null, period: null, sort: null });
+    await user.click(screen.getByRole('button', { name: /clear all filters/i }));
+    expect(screen.getByRole('heading', { name: 'Job listings' })).toHaveFocus();
+    expect(screen.getByLabelText('Search:')).toHaveValue('');
+    expect(screen.getByLabelText('Location:')).toHaveValue('');
+    expect(api.requests.at(-1).params).toMatchObject({ q: null, location: null });
+  });
+
+  it('offers a manual recovery for a failed search and never retries without a click', async () => {
+    const user = setup();
+    await act(async () => api.requests[0].reject(new Error('Network is unavailable')));
+    await settle(2_000);
+    expect(api.requests).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'Retry search' }));
+    expect(api.requests).toHaveLength(2);
+    await act(async () => api.requests[1].resolve(page('Electrician')));
+    expect(screen.getByText('Electrician', { selector: 'strong' })).toBeInTheDocument();
+  });
+
+  it('keeps an unsupported sort in an old shared link visible and removable', async () => {
+    const user = setup('/jobs?sort=oldest');
+    await act(async () => api.requests[0].reject(new Error('Unsupported sort')));
+    await user.click(screen.getByRole('button', { name: 'Remove sort filter: oldest' }));
+    expect(api.requests.at(-1).params.sort).toBeNull();
+    await act(async () => api.requests.at(-1).resolve(page()));
+  });
+
   it('loads the first page when it opens, and shows the results', async () => {
     setup();
     expect(api.requests).toHaveLength(1);
@@ -120,6 +187,8 @@ describe('JobSearch', () => {
     expect(screen.getByRole('status')).toHaveTextContent('You are searching a little fast');
     expect(screen.getByRole('status')).toHaveTextContent('10 seconds');
     expect(screen.getByRole('button', { name: 'Try again' })).toBeDisabled();
+    // A rate-limited request did not search any jobs. It is not an empty result.
+    expect(screen.queryByText('No jobs match your search.')).not.toBeInTheDocument();
 
     await settle(30_000); // far longer than the wait
     expect(api.requests).toHaveLength(1); // no retry loop

@@ -43,7 +43,7 @@ const Applicants = () => {
 
   return (
     <div>
-      <h2 className={styles.sectionTitle}>Application Management</h2>
+      <h1 className={styles.sectionTitle}>Application Management</h1>
       {error && <div className={styles.error}>{error}</div>}
       {totalJobs > groups.length && (
         <p className={styles.muted}>
@@ -58,7 +58,7 @@ const Applicants = () => {
       ) : (
         groups.map(({ job, applicants }) => (
           <div key={job._id} className={styles.card}>
-            <h3>{job.title}</h3>
+            <h2>{job.title}</h2>
             {applicants.length === 0 ? (
               <p className={styles.muted}>No applicants yet.</p>
             ) : (

@@ -44,7 +44,8 @@ const Admin = () => {
       <Navbar title="Admin Panel" items={ADMIN_NAV} active={section} onSelect={setSection} />
       <main className={styles.main}>
         <header className={styles.header}>
-          <h1>Labor Connect Administration</h1>
+          <p className={styles.eyebrow}>Operations desk</p>
+          <h1>Rozgar Administration</h1>
         </header>
         <section className={styles.card}>
           <h2>{title}</h2>

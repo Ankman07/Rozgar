@@ -1,6 +1,8 @@
-import { createElement, lazy, Suspense } from 'react';
+import { createElement, Fragment, lazy, Suspense } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import ProtectedRoute from '../components/ProtectedRoute';
+import RouteArrival from './RouteArrival';
+import MissingPage from './MissingPage';
 import RouteLoading from '../components/RouteLoading';
 import { Home, Login, Signup, Jobs, Notifications } from '../pages';
 
@@ -18,15 +20,21 @@ const protect = (Page, roles) =>
 
 const Routers = () =>
   createElement(
-    Routes,
+    Fragment,
     null,
-    createElement(Route, { path: '/', element: createElement(Home) }),
-    createElement(Route, { path: '/login', element: createElement(Login) }),
-    createElement(Route, { path: '/signup', element: createElement(Signup) }),
-    createElement(Route, { path: '/jobs', element: createElement(Jobs) }), // public: no login needed to search
-    createElement(Route, { path: '/dashboard', element: protect(Dashboard, ['laborer', 'contractor']) }),
-    createElement(Route, { path: '/notifications', element: protect(Notifications) }),
-    createElement(Route, { path: '/admin', element: protect(Admin, ['admin']) })
+    createElement(RouteArrival),
+    createElement(
+      Routes,
+      null,
+      createElement(Route, { path: '/', element: createElement(Home) }),
+      createElement(Route, { path: '/login', element: createElement(Login) }),
+      createElement(Route, { path: '/signup', element: createElement(Signup) }),
+      createElement(Route, { path: '/jobs', element: createElement(Jobs) }), // public: no login needed to search
+      createElement(Route, { path: '/dashboard', element: protect(Dashboard, ['laborer', 'contractor']) }),
+      createElement(Route, { path: '/notifications', element: protect(Notifications) }),
+      createElement(Route, { path: '/admin', element: protect(Admin, ['admin']) }),
+      createElement(Route, { path: '*', element: createElement(MissingPage) })
+    )
   );
 
 export default Routers;

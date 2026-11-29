@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { homeFor, useAuth } from '../../auth/AuthContext';
+import { WorkMasthead } from '../../components/WorkPages';
 import Button from '../../components/Button';
 import Inputs from '../../components/Inputs';
 import styles from './notifications.module.css';
@@ -25,6 +27,7 @@ const randomNotification = (id) => ({
 });
 
 const Notifications = () => {
+  const { user } = useAuth();
   const nextId = useRef(0);
   const [alertForm, setAlertForm] = useState(EMPTY_ALERT);
   const [status, setStatus] = useState(null); // { sent: boolean, text: string }
@@ -66,51 +69,57 @@ const Notifications = () => {
 
   return (
     <div className={styles.root}>
-      <header className={styles.pageHeader}>
-        <h1>Labor Connect - Notifications and Alerts</h1>
-      </header>
-      <div className={styles.container}>
-        <div className={styles.card}>
-          <h2>SMS and Email Alerts</h2>
-          <form onSubmit={onSubmit}>
-            <Inputs
-              label="Alert Type:"
-              id="type"
-              options={ALERT_TYPES}
-              placeholder="Select an alert type"
-              value={alertForm.type}
-              onChange={onChange}
-              required
-            />
-            <Inputs label="Recipient:" id="recipient" type="text" value={alertForm.recipient} onChange={onChange} required />
-            <Inputs label="Message:" id="message" type="text" value={alertForm.message} onChange={onChange} required />
-            <Button type="submit" small>
-              Send Alert
-            </Button>
-          </form>
-          {status && (
-            <div className={`${styles.alert} ${status.sent ? styles.alertSuccess : ''}`}>{status.text}</div>
-          )}
-        </div>
+      <WorkMasthead links={[{ to: '/', label: 'Home' }, { to: homeFor(user.role), label: user.role === 'admin' ? 'Admin panel' : 'Dashboard' }]} />
+      <main className={styles.main}>
+        <header className={styles.pageHeader}>
+          <p className={styles.label}>Workspace / Updates</p>
+          <h1>Notifications and alerts</h1>
+          <p className={styles.intro}>Try the demo alert form and explore sample notifications. No real SMS or email is sent.</p>
+        </header>
+        <div className={styles.container}>
+          <div className={styles.card}>
+            <h2>SMS and Email Alerts</h2>
+            <form onSubmit={onSubmit}>
+              <Inputs
+                label="Alert Type:"
+                id="type"
+                options={ALERT_TYPES}
+                placeholder="Select an alert type"
+                value={alertForm.type}
+                onChange={onChange}
+                required
+              />
+              <Inputs label="Recipient:" id="recipient" type="text" value={alertForm.recipient} onChange={onChange} required />
+              <Inputs label="Message:" id="message" type="text" value={alertForm.message} onChange={onChange} required />
+              <Button type="submit" small>
+                Send Alert
+              </Button>
+            </form>
+            {status && (
+              <div role="status" className={`${styles.alert} ${status.sent ? styles.alertSuccess : ''}`}>{status.text}</div>
+            )}
+          </div>
 
-        <div className={styles.card}>
-          <h2>
-            In-App Notifications
-            {notifications.length > 0 && <span className={styles.badge}>{notifications.length}</span>}
-          </h2>
-          <ul className={styles.list}>
-            {notifications.map(({ id, message, time }) => (
-              <li key={id} className={styles.item}>
-                {message}
-                <div className={styles.time}>{time}</div>
-              </li>
-            ))}
-          </ul>
-          <Button small onClick={() => setNotifications([])}>
-            Clear All
-          </Button>
+          <div className={styles.card}>
+            <h2>
+              In-App Notifications
+              {notifications.length > 0 && <span className={styles.badge}>{notifications.length}</span>}
+            </h2>
+            <ul className={styles.list}>
+              {notifications.map(({ id, message, time }) => (
+                <li key={id} className={styles.item}>
+                  {message}
+                  <div className={styles.time}>{time}</div>
+                </li>
+              ))}
+            </ul>
+            {!notifications.length && <p className={styles.muted}>No notifications to show.</p>}
+            <Button small onClick={() => setNotifications([])}>
+              Clear All
+            </Button>
+          </div>
         </div>
-      </div>
+      </main>
     </div>
   );
 };

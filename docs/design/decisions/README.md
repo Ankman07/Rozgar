@@ -67,5 +67,6 @@ What gets easier, what gets harder, what we must remember later.
 | [043 Security headers, and a CSP in report-only mode first](043-csp-report-only-first-and-security-headers.md) | accepted (not enforcing yet) |
 | [044 Cold starts and the free tiers](044-cold-start-handling-and-free-tier-limits.md) | accepted |
 | [045 Demo data goes in through the app, and the demo says what it is](045-demo-data-through-the-app-with-a-demo-notice.md) | accepted |
+| [046 Share a visual system, not a new marketplace implementation](046-redesign-without-changing-marketplace-contracts.md) | accepted (presentation; replacement logo review pending) |
 
 Records 001 and 002 were written after the fact from existing code. Records 003 to 007 were written with the Phase 2 code, 008 to 014 with the Phase 3 code, 015 to 020 with the Phase 4 code, 021 to 026 with the Phase 5 code, 027 to 031 with the Phase 6 code, 032 to 037 with the Phase 7 code, and 038 to 045 with the Phase 8 (Part A) code.

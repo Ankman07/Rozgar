@@ -388,3 +388,35 @@ Done by the owner: the hosting dashboards (Vercel, Render, Atlas, Upstash) were 
 
 **Interview question:** Your README says "not deployed" but the app has been live for a week. Why does that matter, and how do you stop it happening?
 **Answer:** Readers act on docs without checking, so a false status line misleads reviewers and newcomers more than a missing one would. Prefer status that updates itself (a CI badge, a live link, a health URL), and make "update the docs" part of the definition of done for the step that changes the state.
+
+## Frontend redesign: keep the existing work journeys (2026-11-29)
+
+**What changed and why:** A shared brand palette and a small build check replace repeated colour values. On baseline `a7ef256` the checker found 104 hex-colour occurrences across 15 source stylesheets. The goal is not just consistent screenshots: the same action, error and focus treatments should be recognizable from job search to registration to a dashboard.
+
+**How it works:** Run `npm run check:design` from `frontend`. A violation names the stylesheet, line and value; choose an existing semantic token or define a justified new role in the token sheet. Image URLs, quoted text and comments are not CSS colours. Both frontend build modes invoke the check, so the same rule applies locally and in CI. No backend migration, auth exception or production configuration change is part of the visual release.
+
+**Trade-off:** A scoped check is fast and introduces no new dependency. It will not decide whether typography is readable on a phone, guarantee contrast, or catch a link that leads to the wrong role. Pair it with the [six functional review journeys](design/decisions/046-redesign-without-changing-marketplace-contracts.md), keyboard and small-screen checks. Do not count local fixture coverage as proof that a real hosted session or notification was delivered.
+
+**Interview question:** Why keep a search filter in the URL when a component can hold its value in memory?
+
+**Answer:** A URL is part of the user's workflow. It lets another person open the same filters, survives a reload and makes Back/Forward meaningful. Restyling the form should not silently break those behaviours.
+
+## Second frontend refinement: make each detail earn its place (2026-11-29)
+
+The illustrated field guide now switches between two real journeys. Workers can narrow the public board by trade and remove individual filters. Contractors can inspect an unpublished listing while they type. The listing proof reads the form directly: there is no second draft to synchronise, new API call, or public listing until the existing submit action succeeds. On phones it starts folded to leave the form usable.
+
+Browser review revealed that removing a filter also removed the focused button. The action now puts focus on the short results heading rather than losing it to the document or outlining the entire board. The homepage illustration and logo film retain manual controls, reduced-motion behaviour and a still alternative. [Compare the two passes and follow the review routes](design/field-guide/README.md).
+
+**Trade-off:** The proof shows what the form currently contains, not what the server will accept. The original submit validation remains authoritative. A local review of sample listings should never be described as a production post.
+
+**Interview question:** Why use the same values for the form and the preview? **Answer:** Deriving the preview prevents the two from disagreeing, and keeps an editing operation separate from the network request that publishes it.
+
+## Third frontend refinement: critique the working product before changing it (2026-11-29)
+
+Six reviews started from the second design, with code changes held until all six had written critiques. The biggest usability failure was easy to miss from the top of a page: following the field guide on a phone could open the job board more than a screen below its heading. The router now separately handles a new page, Back, and edits to search parameters. An unrecognized client-side path offers useful exits rather than rendering nothing.
+
+The illustration's close-up now follows the suspended beam and its trolley; focal coordinates avoid cropping the very feature its caption describes. Drafting marks on the plate and an elapsed scale on the film make these controls easier to read. The film distinguishes waiting, paused, playing and failed states. A visitor can retry a failed load, and loading an offscreen video no longer spends its reveal. No new fonts, media downloads or animation libraries were introduced by these refinements.
+
+In the marketplace, profile facts come from the signed-in account, practice screens no longer announce invented success, and listings separate pay, location and skills. A worker sees the application receipt on the right job. A contractor who published successfully but could not refresh their list is offered another read, not another write. The [screen-by-screen walkthrough](design/field-guide/README.md#third-refinement-from-finding-work-to-getting-a-receipt) and [decision record](design/decisions/047-distinguish-confirmation-from-preview.md) explain the boundary.
+
+**Interview question:** If a POST succeeds and the next GET fails, did posting fail? **Answer:** No. Keep the confirmed mutation and retry the failed read separately. A failed refresh does not undo a successful write.

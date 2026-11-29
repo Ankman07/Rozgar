@@ -1,0 +1,143 @@
+.instrument {
+  --film-rail-pad: clamp(.62rem, 1.7vw, 1.15rem);
+  --film-edge: var(--color-on-ink-line);
+  --film-key: var(--color-action-hover);
+  min-inline-size: 0;
+  margin: 0;
+  padding: .28rem var(--film-rail-pad);
+  border: 1px solid var(--film-edge);
+  border-radius: calc(var(--radius-control) + .06rem);
+  background-color: var(--color-ink);
+  background:
+    linear-gradient(132deg, color-mix(in srgb, var(--color-ink-raised) 97%, transparent), transparent 85%),
+    repeating-linear-gradient(90deg, var(--color-ink-raised) 0 1px, transparent 1px 4px),
+    var(--color-ink);
+  box-shadow: inset 0 1px 0 var(--film-edge), inset 0 -1px 0 var(--color-on-ink-line), 0 .8rem 1.8rem -.75rem var(--color-shadow);
+}
+@supports (color: color-mix(in srgb, black, white)) {
+  .instrument {
+    --film-edge: color-mix(in srgb, var(--color-inverse) 30%, var(--color-ink));
+    --film-key: color-mix(in srgb, var(--color-action-hover) 74%, var(--color-inverse));
+  }
+}
+.rail, .deck {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .7rem;
+  color: var(--color-on-ink-muted);
+  font: 700 .68rem/1.3 var(--font-mono);
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+.rail { min-block-size: 2.2rem; margin-block-end: .35rem; }
+.deck { min-block-size: 3.3rem; margin-block-start: .27rem; flex-wrap: wrap; row-gap: .25rem; }
+.serial, .frameCount { display: flex; align-items: center; gap: .45rem; flex: none; }
+.serial { color: var(--film-key); }
+.plateTitle { text-align: end; }
+.chip {
+  inline-size: 1.1rem;
+  block-size: .62rem;
+  flex: none;
+  clip-path: polygon(20% 0, 100% 0, 80% 100%, 0 100%);
+  background: linear-gradient(122deg, var(--film-key) 0 41%, transparent 41% 51%, var(--film-edge) 51%);
+}
+.rule {
+  block-size: 1px;
+  flex: 1;
+  background: linear-gradient(90deg, var(--film-edge), var(--color-on-ink-line) 74%, transparent);
+}
+.gate {
+  position: relative;
+  isolation: isolate;
+  /* Stepped metal and brass registration cuts stay outside the optical aperture. */
+  padding: .5rem;
+  color: var(--film-key);
+  background:
+    linear-gradient(currentColor, var(--film-edge)) top .17rem left .62rem / 1.05rem 1px no-repeat,
+    linear-gradient(currentColor, var(--film-edge)) top .62rem left .17rem / 1px 1.05rem no-repeat,
+    linear-gradient(to left, currentColor, var(--film-edge)) top .17rem right .62rem / 1.05rem 1px no-repeat,
+    linear-gradient(currentColor, var(--film-edge)) top .62rem right .17rem / 1px 1.05rem no-repeat,
+    linear-gradient(currentColor, var(--film-edge)) bottom .17rem left .62rem / 1.05rem 1px no-repeat,
+    linear-gradient(to top, currentColor, var(--film-edge)) bottom .62rem left .17rem / 1px 1.05rem no-repeat,
+    linear-gradient(to left, currentColor, var(--film-edge)) bottom .17rem right .62rem / 1.05rem 1px no-repeat,
+    linear-gradient(to top, currentColor, var(--film-edge)) bottom .62rem right .17rem / 1px 1.05rem no-repeat,
+    repeating-linear-gradient(0deg, var(--film-edge) 0 1px, transparent 1px 4px) left .19rem center / 2px 2.2rem no-repeat,
+    repeating-linear-gradient(0deg, var(--film-edge) 0 1px, transparent 1px 4px) right .19rem center / 2px 2.2rem no-repeat,
+    linear-gradient(147deg, var(--color-ink-raised), var(--color-ink) 70%),
+    var(--color-ink);
+  box-shadow: inset 0 0 0 1px var(--color-on-ink-line);
+  clip-path: polygon(.57rem 0, calc(100% - .57rem) 0, 100% .57rem, 100% calc(100% - .57rem), calc(100% - .57rem) 100%, .57rem 100%, 0 calc(100% - .57rem), 0 .57rem);
+}
+.gate::after {
+  content: '';
+  position: absolute;
+  inset: .16rem 12% auto;
+  block-size: 1px;
+  opacity: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--film-key), transparent) left center / 25% 100% no-repeat;
+}
+.gate[data-running]::after { animation: gate-advance .82s ease-out both; }
+@keyframes gate-advance {
+  0% { background-position: 0 center; opacity: 0; }
+  23% { opacity: .9; }
+  100% { background-position: 100% center; opacity: 0; }
+}
+.aperture {
+  position: relative;
+  aspect-ratio: 16/9;
+  overflow: hidden;
+  background: var(--color-surface);
+  border: 1px solid var(--film-edge);
+}
+.video { display: block; inline-size: 100%; block-size: 100%; object-fit: contain; }
+.status { color: var(--color-inverse); }
+.frameCount { font-variant-numeric: tabular-nums; }
+.fiducial {
+  position: relative;
+  inline-size: 1.4rem;
+  block-size: .56rem;
+  flex: none;
+  border-block-start: 1px solid var(--film-edge);
+  background: repeating-linear-gradient(90deg, var(--film-edge) 0 1px, transparent 1px 4px);
+}
+.fiducial::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(90deg, var(--film-key) 0 1px, transparent 1px 4px);
+  transform: scaleX(var(--film-elapsed, 0));
+  transform-origin: left;
+  transition: transform .2s ease-out;
+}
+.control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  margin-inline-start: auto;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  padding: .45rem .76rem;
+  border: 1px solid var(--color-on-ink-muted);
+  /* The control's edge is 3.47:1 even against the lightest part of the rail. */
+  border-color: color-mix(in srgb, var(--color-inverse) 44%, var(--color-ink));
+  border-radius: var(--radius-control);
+  background: var(--color-ink);
+  color: var(--color-inverse);
+  font: 700 .75rem/1.15 var(--font-body);
+  white-space: nowrap;
+}
+.control svg { flex: none; color: var(--film-key); }
+.control:hover { border-color: var(--film-key); background: var(--color-ink-raised); }
+.control:focus-visible { outline: 3px solid var(--film-key); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .gate[data-running]::after { animation: none; }
+  .fiducial::after { transition: none; }
+}
+@media (forced-colors: active) {
+  .instrument, .aperture { border-color: CanvasText; }
+  .control { border-color: ButtonText; }
+  .control:focus-visible { outline-color: Highlight; }
+}

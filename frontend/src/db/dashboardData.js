@@ -2,12 +2,12 @@
 // Card types: form, list, table, notifications, text.
 
 export const NAV_ITEMS = [
-  { key: 'profile', icon: '👤', laborer: 'Profile', contractor: 'Profile' },
-  { key: 'jobs', icon: '💼', laborer: 'Browse Jobs', contractor: 'Job Posting' },
-  { key: 'skills', icon: '🎓', laborer: 'Training', contractor: 'Laborer Search' },
-  { key: 'applications', icon: '📄', laborer: 'Applications', contractor: 'Application Management' },
-  { key: 'saved', icon: '🔖', laborer: 'Saved Jobs', contractor: 'Hiring History' },
-  { key: 'notifications', icon: '🔔', laborer: 'Notifications', contractor: 'Notifications' },
+  { key: 'profile', laborer: 'Profile', contractor: 'Profile' },
+  { key: 'jobs', laborer: 'Browse Jobs', contractor: 'Job Posting' },
+  { key: 'skills', laborer: 'Training', contractor: 'Laborer Search' },
+  { key: 'applications', laborer: 'Applications', contractor: 'Application Management' },
+  { key: 'saved', laborer: 'Saved Jobs', contractor: 'Hiring History' },
+  { key: 'notifications', laborer: 'Notifications', contractor: 'Notifications' },
 ];
 
 const AVAILABILITY = [

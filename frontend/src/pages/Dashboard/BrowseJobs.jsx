@@ -1,37 +1,58 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Button from '../../components/Button';
 import JobSearch from '../../components/JobSearch';
 import { applications } from '../../services/api';
 import styles from './dashboard.module.css';
+import transactionStyles from './transaction.module.css';
 
 // Laborer "Browse Jobs" section: the job search, with an Apply button on each result for the logged-in laborer.
 const BrowseJobs = () => {
-  const [status, setStatus] = useState(null); // { type: 'success' | 'error', message }
+  const [outcomes, setOutcomes] = useState(() => new Map());
+  // A ref prevents repeated input before React has painted the disabled state.
+  const locked = useRef(new Set());
+  const record = (id, outcome) => setOutcomes((current) => new Map(current).set(id, outcome));
 
   const apply = async (job) => {
-    setStatus(null);
+    if (locked.current.has(job._id)) return;
+    locked.current.add(job._id);
+    record(job._id, { type: 'pending', message: 'Sending your application…' });
     try {
       await applications.apply(job._id, {}); // the API knows who is applying from the login token
-      setStatus({ type: 'success', message: `Applied to "${job.title}".` });
+      record(job._id, { type: 'applied', message: `Applied to "${job.title}".` });
     } catch (err) {
-      // 409 means the unique index rejected a second application to the same job.
-      const message = err.status === 409 ? `You have already applied to "${job.title}".` : err.message;
-      setStatus({ type: 'error', message });
+      // A previous visit or another device may have submitted this application.
+      if (err.status === 409) {
+        record(job._id, { type: 'applied', message: `You have already applied to "${job.title}".` });
+      } else {
+        locked.current.delete(job._id);
+        record(job._id, { type: 'error', message: err.message || 'Could not confirm your application. Try again.' });
+      }
     }
   };
 
   return (
     <div>
-      <h2 className={styles.sectionTitle}>Browse Jobs</h2>
-      {status && <div className={status.type === 'error' ? styles.error : styles.success}>{status.message}</div>}
-
+      <h1 className={styles.sectionTitle}>Browse Jobs</h1>
       <div className={styles.card}>
         <JobSearch
-          renderAction={(job) => (
-            <Button small onClick={() => apply(job)}>
-              Apply
-            </Button>
-          )}
+          renderAction={(job) => {
+            const result = outcomes.get(job._id);
+            const applied = result?.type === 'applied';
+            const pending = result?.type === 'pending';
+            return (
+              <div className={transactionStyles.application}>
+                <Button small variant={applied ? 'success' : 'primary'} disabled={applied || pending} onClick={() => apply(job)}>
+                  {applied ? 'Applied' : pending ? 'Applying…' : 'Apply'}
+                </Button>
+                <p
+                  role="status"
+                  className={`${transactionStyles.cardStatus} ${transactionStyles[result?.type] || ''}`}
+                >
+                  {result?.message}
+                </p>
+              </div>
+            );
+          }}
         />
       </div>
     </div>
