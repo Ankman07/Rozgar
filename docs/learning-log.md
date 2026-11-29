@@ -400,3 +400,13 @@ Done by the owner: the hosting dashboards (Vercel, Render, Atlas, Upstash) were 
 **Interview question:** Why keep a search filter in the URL when a component can hold its value in memory?
 
 **Answer:** A URL is part of the user's workflow. It lets another person open the same filters, survives a reload and makes Back/Forward meaningful. Restyling the form should not silently break those behaviours.
+
+## Second frontend refinement: make each detail earn its place (2026-11-29)
+
+The illustrated field guide now switches between two real journeys. Workers can narrow the public board by trade and remove individual filters. Contractors can inspect an unpublished listing while they type. The listing proof reads the form directly: there is no second draft to synchronise, new API call, or public listing until the existing submit action succeeds. On phones it starts folded to leave the form usable.
+
+Browser review revealed that removing a filter also removed the focused button. The action now puts focus on the short results heading rather than losing it to the document or outlining the entire board. The homepage illustration and logo film retain manual controls, reduced-motion behaviour and a still alternative. [Compare the two passes and follow the review routes](design/field-guide/README.md).
+
+**Trade-off:** The proof shows what the form currently contains, not what the server will accept. The original submit validation remains authoritative. A local review of sample listings should never be described as a production post.
+
+**Interview question:** Why use the same values for the form and the preview? **Answer:** Deriving the preview prevents the two from disagreeing, and keeps an editing operation separate from the network request that publishes it.

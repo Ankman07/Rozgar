@@ -35,16 +35,28 @@ export default function BrandFilm() {
     if (!load) { playRequested.current = true; setLoad(true); return; }
     if (state === 'playing') { playRequested.current = false; player.current.pause(); } else { playRequested.current = true; if (state === 'ended') player.current.currentTime = 0; play(); }
   };
-  return <div ref={panel} className={styles.aperture}>
-    <video ref={player} className={styles.video} width="640" height="360" muted playsInline preload={load ? 'auto' : 'none'}
-      poster="/brand/rozgar-assembly-poster.webp" src={load ? '/brand/rozgar-assembly.mp4' : undefined}
-      aria-label="The two parts of the Rozgar mark assembling"
-      onLoadedData={() => { if (playRequested.current) play(); }}
-      onPlay={() => setState('playing')} onPause={() => setState(player.current?.ended ? 'ended' : 'paused')}
-      onEnded={() => setState('ended')} onError={() => setState('error')} />
-    {state !== 'error' && <button className={styles.control} type="button" onClick={toggle}>
-      <FieldIcon size={14} name={state === 'playing' ? 'pause' : state === 'ended' ? 'replay' : 'play'}/>
-      {state === 'playing' ? 'Pause film' : state === 'ended' ? 'Replay film' : 'Play film'}
-    </button>}
-  </div>;
+  return <figure className={styles.instrument}>
+    <figcaption className={styles.rail}>
+      <span className={styles.serial}><span className={styles.chip} aria-hidden="true" />Fig. 02</span>
+      <span className={styles.rule} aria-hidden="true" />
+      <span className={styles.plateTitle}>The Rozgar mark</span>
+    </figcaption>
+    <div className={styles.gate}>
+      <div ref={panel} className={styles.aperture}>
+        <video ref={player} className={styles.video} width="640" height="360" muted playsInline preload={load ? 'auto' : 'none'}
+          poster="/brand/rozgar-assembly-poster.webp" src={load ? '/brand/rozgar-assembly.mp4' : undefined}
+          aria-label="The two parts of the Rozgar mark assembling"
+          onLoadedData={() => { if (playRequested.current) play(); }}
+          onPlay={() => setState('playing')} onPause={() => setState(player.current?.ended ? 'ended' : 'paused')}
+          onEnded={() => setState('ended')} onError={() => setState('error')} />
+      </div>
+    </div>
+    <div className={styles.deck}>
+      <span className={styles.frameCount} aria-hidden="true"><span className={styles.fiducial} />121 frames</span>
+      {state !== 'error' && <button className={styles.control} type="button" onClick={toggle}>
+        <FieldIcon size={14} name={state === 'playing' ? 'pause' : state === 'ended' ? 'replay' : 'play'}/>
+        {state === 'playing' ? 'Pause film' : state === 'ended' ? 'Replay film' : 'Play film'}
+      </button>}
+    </div>
+  </figure>;
 }

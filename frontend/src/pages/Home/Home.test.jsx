@@ -1,0 +1,58 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { expect, it, vi } from 'vitest';
+import Home from '.';
+
+vi.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ user: null }) }));
+
+it('keeps the artwork detail control keyboard-operable without replacing the image or the main actions', async () => {
+  const user = userEvent.setup();
+  render(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Home /></MemoryRouter>);
+
+  const work = screen.getByRole('link', { name: 'Find work' });
+  const hire = screen.getAllByRole('link', { name: 'Post a job' })[0];
+  const detail = screen.getByRole('button', { name: 'Detail view' });
+  const frame = document.getElementById(detail.getAttribute('aria-controls'));
+  const image = within(frame).getByRole('img', { name: /worksite/i });
+  const source = image.getAttribute('src');
+
+  expect(detail).toHaveAttribute('aria-pressed', 'false');
+  detail.focus();
+  await user.keyboard('{Enter}');
+  expect(detail).toHaveFocus();
+  expect(detail).toHaveAttribute('aria-pressed', 'true');
+  expect(image).toHaveAttribute('src', source);
+  expect(work).toHaveAttribute('href', '/jobs');
+  expect(hire).toHaveAttribute('href', '/signup?role=contractor');
+
+  await user.keyboard(' ');
+  expect(detail).toHaveAttribute('aria-pressed', 'false');
+});
+
+it('lets a keyboard user switch field guides and reach the correct public action', async () => {
+  const user = userEvent.setup();
+  render(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Home /></MemoryRouter>);
+  const worker = screen.getByRole('button', { name: /for workers/i });
+  const contractor = screen.getByRole('button', { name: /for contractors/i });
+  const sheet = within(document.getElementById(contractor.getAttribute('aria-controls')));
+  expect(sheet.getByRole('link', { name: 'Explore jobs' })).toHaveAttribute('href', '/jobs');
+  contractor.focus();
+  await user.keyboard('{Enter}');
+  expect(contractor).toHaveAttribute('aria-pressed', 'true');
+  expect(sheet.getByRole('heading', { name: 'Find your next hire.' })).toBeVisible();
+  expect(sheet.getByRole('link', { name: 'Post a job' })).toHaveAttribute('href', '/signup?role=contractor');
+  worker.focus();
+  await user.keyboard(' ');
+  expect(worker).toHaveAttribute('aria-pressed', 'true');
+  expect(sheet.getByRole('heading', { name: 'Find your next job.' })).toBeVisible();
+  expect(sheet.getByRole('link', { name: 'Explore jobs' })).toHaveAttribute('href', '/jobs');
+});
+
+it('selects a genuinely still illustration from the parent page for reduced motion', () => {
+  render(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Home /></MemoryRouter>);
+  const illustration = screen.getByRole('img', { name: /worksite in section/i });
+  const source = illustration.closest('picture')?.querySelector('source');
+  expect(source).toHaveAttribute('media', '(prefers-reduced-motion: reduce)');
+  expect(source).toHaveAttribute('srcset', '/brand/worksite-plate-still.svg');
+});

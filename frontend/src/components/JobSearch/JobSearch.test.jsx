@@ -28,12 +28,12 @@ const page = (...titles) => ({
   totalPages: 1,
 });
 
-const setup = () => {
+const setup = (url = '/jobs') => {
   // delay: null makes user-event act at once, without waiting on any timer between keystrokes. With fake timers
   // that is what keeps typing from moving the clock: the debounce can only fire when this test advances it.
   const user = userEvent.setup({ delay: null });
   render(
-    <MemoryRouter initialEntries={['/jobs']}>
+    <MemoryRouter initialEntries={[url]}>
       <JobSearch />
     </MemoryRouter>
   );
@@ -51,6 +51,48 @@ afterEach(() => vi.useRealTimers());
 const settle = (ms) => act(async () => vi.advanceTimersByTime(ms));
 
 describe('JobSearch', () => {
+  it('a trade shortcut keeps a pending location and sends one new search', async () => {
+    const user = setup('/jobs?page=3');
+    await act(async () => api.requests[0].resolve(page()));
+    await user.type(screen.getByLabelText('Location:'), 'Nagpur');
+    await user.click(screen.getByRole('button', { name: 'Welding' }));
+    expect(api.requests).toHaveLength(2);
+    expect(api.requests.at(-1).params).toMatchObject({ q: 'welder', location: 'Nagpur', page: null });
+    await settle(400);
+    expect(api.requests).toHaveLength(2);
+  });
+
+  it('edits a shared search without leaving an invalid highest-pay sort behind', async () => {
+    const user = setup('/jobs?q=electrician&period=day&minPay=550&sort=payHigh&location=Pune');
+    await act(async () => api.requests[0].resolve(page()));
+    await user.click(screen.getByRole('button', { name: /remove pay filter/i }));
+    expect(api.requests.at(-1).params).toMatchObject({ q: 'electrician', location: 'Pune', minPay: null, period: null, sort: null });
+    await user.click(screen.getByRole('button', { name: /clear all filters/i }));
+    expect(screen.getByRole('heading', { name: 'Job listings' })).toHaveFocus();
+    expect(screen.getByLabelText('Search:')).toHaveValue('');
+    expect(screen.getByLabelText('Location:')).toHaveValue('');
+    expect(api.requests.at(-1).params).toMatchObject({ q: null, location: null });
+  });
+
+  it('offers a manual recovery for a failed search and never retries without a click', async () => {
+    const user = setup();
+    await act(async () => api.requests[0].reject(new Error('Network is unavailable')));
+    await settle(2_000);
+    expect(api.requests).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'Retry search' }));
+    expect(api.requests).toHaveLength(2);
+    await act(async () => api.requests[1].resolve(page('Electrician')));
+    expect(screen.getByText('Electrician', { selector: 'strong' })).toBeInTheDocument();
+  });
+
+  it('keeps an unsupported sort in an old shared link visible and removable', async () => {
+    const user = setup('/jobs?sort=oldest');
+    await act(async () => api.requests[0].reject(new Error('Unsupported sort')));
+    await user.click(screen.getByRole('button', { name: 'Remove sort filter: oldest' }));
+    expect(api.requests.at(-1).params.sort).toBeNull();
+    await act(async () => api.requests.at(-1).resolve(page()));
+  });
+
   it('loads the first page when it opens, and shows the results', async () => {
     setup();
     expect(api.requests).toHaveLength(1);

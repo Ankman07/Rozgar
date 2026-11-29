@@ -1,4 +1,5 @@
 /* Intrinsic image dimensions reserve space before the vector is decoded. */
+.frame { display: block; inline-size: 100%; block-size: 100%; }
 .plate {
   display: block;
   inline-size: 100%;

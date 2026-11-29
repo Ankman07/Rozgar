@@ -5,12 +5,9 @@ import Brand from '../../components/Brand';
 import BrandFilm from '../../components/BrandFilm';
 import FieldIcon from '../../components/FieldIcon';
 import WorksitePlate from '../../components/WorksitePlate';
+import FieldGuide from './FieldGuide';
 import styles from './home.module.css';
 
-const paths = [
-  { id: '01', role: 'For workers', icon: 'worker', title: 'Find your next job.', description: 'Browse openings by skill, location and pay. When a role fits, apply from your dashboard.', action: 'Explore jobs', to: '/jobs' },
-  { id: '02', role: 'For contractors', icon: 'contractor', title: 'Find your next hire.', description: 'Post a job with the details that matter. Review applicants and manage your postings in one place.', action: 'Post a job', to: '/signup?role=contractor' },
-];
 const trades = ['Masonry', 'Welding', 'Electrical', 'Carpentry'];
 const Overline = ({ children }) => <span className={styles.eyebrow}><i aria-hidden="true" />{children}</span>;
 
@@ -38,7 +35,7 @@ export default function Home() {
       <section className={styles.hero} aria-labelledby="hero-title">
         <div className={styles.heroCopy}>
           <Overline>The work exchange</Overline>
-          <h1 id="hero-title">Good work.<br/><em>Within reach.</em></h1>
+          <h1 id="hero-title">Good work.<br/><em>Within <span className={styles.signature}>reach.<svg viewBox="0 0 190 20" aria-hidden="true" preserveAspectRatio="none" focusable="false"><path d="M3 14C52 2 126 0 185 8c-55-2-130 2-182 9z"/></svg></span></em></h1>
           <p className={styles.lead}>Browse work by trade, location and pay. Hiring? Post a job and review the people who apply.</p>
           <div className={styles.heroButtons}>
             <Link className={styles.primary} to="/jobs">Find work <FieldIcon name="arrow"/></Link>
@@ -47,7 +44,11 @@ export default function Home() {
           <div className={styles.browseNote}><span className={styles.cross} aria-hidden="true">+</span> No account needed to browse jobs.</div>
         </div>
         <figure className={styles.heroArtwork}>
-          <div className={`${styles.heroImage} ${detail ? styles.detail : ''}`} id="worksite-figure"><WorksitePlate /></div>
+          <div className={`${styles.heroImage} ${detail ? styles.detail : ''}`} id="worksite-figure">
+            <WorksitePlate />
+            <span className={styles.apertureTag} aria-hidden="true">STRUCTURE STUDY <i/> 01</span>
+            {detail && <span className={styles.detailTag}>Close-up: beam and deck</span>}
+          </div>
           <figcaption><span><b>FIG. 01</b> / The worksite</span><i aria-hidden="true" />
             <button type="button" aria-pressed={detail} aria-controls="worksite-figure" className={styles.lens} onClick={() => setDetail(v => !v)}>
               <FieldIcon name="search" size={14}/> Detail view
@@ -66,11 +67,7 @@ export default function Home() {
           <div><Overline>How it works</Overline><h2 id="paths-title">Two ways <em>in.</em></h2></div>
           <span className={styles.indexTag} aria-hidden="true">FIELD GUIDE <i/> 01 / 02</span>
         </header>
-        <div className={styles.routeGrid}>{paths.map(p => <article className={styles.route} key={p.id}>
-          <div className={styles.routeMeta}><span>{p.id} / {p.role}</span><FieldIcon name={p.icon} size={31}/></div>
-          <h3>{p.title}</h3><p>{p.description}</p>
-          <Link to={p.id === '02' ? contractorEntry : p.to} className={styles.textLink}>{p.id === '02' ? contractorAction : p.action}<FieldIcon name="arrow" size={17}/></Link>
-        </article>)}</div>
+        <FieldGuide contractorEntry={contractorEntry} contractorAction={contractorAction} />
       </section>
       <section className={styles.filmBand} aria-labelledby="film-title">
         <div className={styles.filmInner}>

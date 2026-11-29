@@ -12,10 +12,9 @@ A MERN app where laborers look for work and contractors post jobs. Contractors p
 
 [![CI](https://github.com/Ankman07/Rozgar/actions/workflows/ci.yml/badge.svg)](https://github.com/Ankman07/Rozgar/actions/workflows/ci.yml)
 
-<!-- Screenshots and the demo GIF go here once they exist: save the GIF as docs/demo.gif, then replace this comment with:
-![Rozgar demo](docs/demo.gif)
--->
-_Screenshot or GIF: to be added._
+[![Rozgar's worker and contractor landing page, with an illustrated jobsite](docs/design/field-guide/cycle-2/home-desktop.webp)](docs/design/field-guide/README.md)
+
+[Design walkthrough, mobile views and review instructions](docs/design/field-guide/README.md)
 
 ## What it does
 

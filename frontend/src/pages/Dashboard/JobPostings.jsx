@@ -4,6 +4,8 @@ import Button from '../../components/Button';
 import Inputs from '../../components/Inputs';
 import { contractorJobs, jobs as jobsApi } from '../../services/api';
 import { formatPay, splitSkills } from '../../utils/helpers/jobs';
+import ListingProof from './ListingProof';
+import proofStyles from './listingProof.module.css';
 import styles from './dashboard.module.css';
 
 const EMPTY_FORM = { title: '', description: '', skills: '', payMin: '', payMax: '', payPeriod: 'day', location: '' };
@@ -23,7 +25,7 @@ const toFormField = (field) => {
 
 // Contractor "Job Posting" section: the CRUD demo, talking to the Express jobs API as the logged-in contractor.
 const JobPostings = () => {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const [jobs, setJobs] = useState([]);
   const [paging, setPaging] = useState({ page: 1, totalPages: 0, total: 0 });
   const [form, setForm] = useState(EMPTY_FORM);
@@ -133,7 +135,8 @@ const JobPostings = () => {
 
       <div className={styles.card}>
         <h2>Create New Job Listing</h2>
-        <form className={styles.form} onSubmit={onSubmit}>
+        <form className={proofStyles.compose} onSubmit={onSubmit}>
+          <div className={proofStyles.fields}>
           <Inputs label="Job Title:" id="title" type="text" value={form.title} onChange={onChange} error={fieldErrors.title} required />
           <Inputs
             label="Job Description:"
@@ -165,7 +168,9 @@ const JobPostings = () => {
             error={fieldErrors.payPeriod}
           />
           <Inputs label="Location:" id="location" type="text" value={form.location} onChange={onChange} error={fieldErrors.location} />
-          <div>
+          </div>
+          <ListingProof draft={form} company={profile?.companyName} />
+          <div className={proofStyles.publish}>
             <Button type="submit">Post Job</Button>
           </div>
         </form>
