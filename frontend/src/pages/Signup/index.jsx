@@ -82,7 +82,8 @@ const Signup = () => {
   if (user) return <Navigate to={homeFor(user.role)} replace />;
 
   const onChange = (e) => {
-    setForm({ ...form, [e.target.name]: e.target.value });
+    const { name, value } = e.target;
+    setForm({ ...form, [name]: name === 'pan' ? value.toUpperCase() : value });
     if (fieldErrors[e.target.name]) setFieldErrors({ ...fieldErrors, [e.target.name]: undefined });
   };
 
@@ -205,7 +206,7 @@ const Signup = () => {
               <h2>Basic Details</h2>
               <div className={styles.grid}>
                 {field('Name', 'name', { type: 'text' })}
-                {field('Age', 'age', { type: 'number' })}
+                {field('Age', 'age', { type: 'number', min: 18, max: 100, hint: 'You must be 18 or older.' })}
                 {field('Gender', 'gender', { options: GENDERS, placeholder: 'Select gender' })}
                 {field('Contact Information', 'contact', { type: 'tel' })}
               </div>
@@ -246,7 +247,13 @@ const Signup = () => {
                 {field('Company Name', 'companyName', { type: 'text' })}
                 {field('Business Type', 'businessType', { type: 'text' })}
                 {field('Contact Details', 'contactDetails', { type: 'tel' })}
-                {field('PAN', 'pan', { type: 'text', maxLength: 10, hint: 'Format: ABCDE1234F' })}
+                {field('PAN', 'pan', {
+                  type: 'text',
+                  maxLength: 10,
+                  required: false, // the API treats it as optional, and a demo should not push people to give one
+                  autoCapitalize: 'characters',
+                  hint: 'Optional. Format: ABCDE1234F',
+                })}
               </div>
             </section>
           )}

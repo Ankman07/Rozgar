@@ -26,7 +26,8 @@ export const passwordSchema = z
 export const aadhaarSchema = z.string().trim().regex(/^\d{12}$/, 'Aadhaar must be a 12-digit number');
 
 // PAN: five letters, four digits, one letter, for example ABCDE1234F.
-export const panSchema = z.string().trim().regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, 'PAN must look like ABCDE1234F');
+// Uppercased before the check: a phone keyboard starts in lowercase, and the case carries no information.
+export const panSchema = z.string().trim().toUpperCase().regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, 'PAN must look like ABCDE1234F');
 
 // Replaces a validated `aadhaar` with `aadhaarLast4`, so the full number never leaves the validation layer.
 export const toAadhaarLast4 = ({ aadhaar, ...rest }) => (aadhaar ? { ...rest, aadhaarLast4: aadhaar.slice(-4) } : rest);

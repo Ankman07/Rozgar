@@ -135,7 +135,9 @@ export default function WorksitePlate() {
           aria-pressed={stopped}
           onFocus={() => setKeyboard(true)}
           onBlur={() => setKeyboard(false)}
-          onClick={() => setStopped((value) => !value)}
+          // A press is an explicit choice, so it replaces the "paused because focused" state. Without this, a
+          // mouse or touch user who presses again to resume would stay paused while the button keeps focus.
+          onClick={() => { setStopped((value) => !value); setKeyboard(false); }}
         />}
       </div>
     </figure>

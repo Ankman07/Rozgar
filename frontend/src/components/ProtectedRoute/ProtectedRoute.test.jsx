@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ProtectedRoute from './index';
 
@@ -79,5 +79,20 @@ describe('ProtectedRoute', () => {
     auth.state = { user: { role: 'admin' }, loading: false };
     renderAt('/secret', ['contractor', 'admin']);
     expect(screen.getByText('SECRET CONTENT')).toBeInTheDocument();
+  });
+});
+
+describe('ProtectedRoute return address', () => {
+  it('tells the login page which address was asked for, including the query', () => {
+    const Seen = () => <p>from {useLocation().state?.from}</p>;
+    render(
+      <MemoryRouter initialEntries={['/secret?tab=2']}>
+        <Routes>
+          <Route path="/login" element={<Seen />} />
+          <Route path="/secret" element={<ProtectedRoute><p>SECRET CONTENT</p></ProtectedRoute>} />
+        </Routes>
+      </MemoryRouter>
+    );
+    expect(screen.getByText('from /secret?tab=2')).toBeInTheDocument();
   });
 });

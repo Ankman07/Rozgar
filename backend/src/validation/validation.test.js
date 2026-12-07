@@ -29,8 +29,12 @@ test('PAN accepts the format AAAAA9999A', () => {
   assert.equal(ok(panSchema, 'ABCDE1234F'), true);
 });
 
+test('PAN ignores letter case: it is accepted and uppercased', () => {
+  assert.equal(panSchema.parse(' abcde1234f '), 'ABCDE1234F');
+});
+
 test('PAN rejects bad input', () => {
-  for (const bad of ['abcde1234f', 'ABCDE12345', 'ABCD1234EF', 'ABCDE1234', 'ABCDE1234FG', 'ABCDE 1234F', '', '1234567890']) {
+  for (const bad of ['abcde12345', 'ABCDE12345', 'ABCD1234EF', 'ABCDE1234', 'ABCDE1234FG', 'ABCDE 1234F', '', '1234567890']) {
     assert.equal(ok(panSchema, bad), false, `should reject ${JSON.stringify(bad)}`);
   }
 });

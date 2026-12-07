@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import WorksitePlate from './index';
@@ -35,7 +37,7 @@ it('requests one next file, waits for its load, then moves through four responsi
   expect(carousel().textContent.trim()).toBe('');
 });
 
-it('pauses while keyboard focus is inside, and honors the invisible stop toggle after leaving', () => {
+it('pauses while keyboard focus is inside, and honors the stop toggle after leaving', () => {
   vi.useFakeTimers();
   render(<WorksitePlate />);
   fireEvent.load(image('plumbing'));
@@ -115,4 +117,29 @@ it('cancels a pending load when the tab hides, then waits a fresh interval on re
     if (original) Object.defineProperty(document, 'hidden', original);
     else delete document.hidden;
   }
+});
+
+it('resumes when the button is pressed again, even though it still has focus (mouse and touch)', () => {
+  vi.useFakeTimers();
+  render(<WorksitePlate />);
+  fireEvent.load(image('plumbing'));
+  const pause = within(carousel()).getByRole('button', { name: 'Pause automatic image changes' });
+  fireEvent.focus(pause);
+  fireEvent.click(pause);
+  expect(pause).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(pause);
+  expect(pause).toHaveAttribute('aria-pressed', 'false');
+  clock(1400);
+  fireEvent.load(image('electrical'));
+  clock(3100);
+  active('electrical');
+});
+
+it('draws a pause button that pointer users can see and press (WCAG 2.2.2)', () => {
+  // jsdom does no layout, so the stylesheet is what can be checked here; the real size needs a browser.
+  const css = readFileSync(path.resolve(process.cwd(), 'src/components/WorksitePlate/WorksitePlate.module.css'), 'utf8');
+  const rule = css.match(/^\.pause\s*\{([^}]*)\}/m)[1];
+  expect(rule).not.toMatch(/clip-path|pointer-events:\s*none/);
+  expect(rule).toMatch(/width:\s*2\.75rem/); // 44px
+  expect(rule).toMatch(/height:\s*2\.75rem/);
 });

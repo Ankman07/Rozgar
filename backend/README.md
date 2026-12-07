@@ -92,7 +92,7 @@ They write only under a key prefix of their own (`rozgar:test-<random>`) and del
 
 - `role` must be `laborer` or `contractor`. `role: "admin"` is refused (400).
 - The password must be 8 to 72 bytes long (bcrypt ignores everything after 72 bytes).
-- `profile` holds the laborer or contractor fields. For a laborer: `name`, `currentLocation` (required), and optional `age`, `gender`, `contact`, `aadhaar`, `education`, `skills`, `language`. For a contractor: `companyName`, `businessType`, `contactDetails` (required), and optional `pan`, `jobPosting`, `operationalLocation`.
+- `profile` holds the laborer or contractor fields. For a laborer: `name`, `currentLocation` (required), and optional `age` (18 to 100), `gender`, `contact`, `aadhaar`, `education`, `skills`, `language`. For a contractor: `companyName`, `businessType`, `contactDetails` (required), and optional `pan`, `jobPosting`, `operationalLocation`.
 - `aadhaar` must be 12 digits, but **only the last 4 are stored** (`aadhaarLast4`). `pan` must look like `ABCDE1234F`.
 - An unknown email and a wrong password give the same 401 message, "Invalid email or password".
 - Send the token as `Authorization: Bearer $TOKEN`. It lasts `JWT_EXPIRES_IN` (1 hour by default). **401** means not logged in (no, bad or expired token); **403** means logged in but not allowed.

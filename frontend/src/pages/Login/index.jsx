@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { homeFor, useAuth } from '../../auth/AuthContext';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { useAuth } from '../../auth/AuthContext';
+import { destinationFor } from '../../auth/destination';
 import Button from '../../components/Button';
 import Inputs from '../../components/Inputs';
 import TurnstileWidget from '../../components/TurnstileWidget';
@@ -11,6 +12,7 @@ import styles from './login.module.css';
 
 const Login = () => {
   const navigate = useNavigate();
+  const from = useLocation().state?.from; // set by ProtectedRoute when it sent the visitor here
   const { user, login } = useAuth();
   const [form, setForm] = useState({ email: '', password: '' });
   const [error, setError] = useState('');
@@ -20,7 +22,7 @@ const Login = () => {
   const widget = useRef(null);
 
   // Someone who is already logged in has no reason to see the form.
-  if (user) return <Navigate to={homeFor(user.role)} replace />;
+  if (user) return <Navigate to={destinationFor(from, user.role)} replace />;
 
   const onChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
 
@@ -31,7 +33,7 @@ const Login = () => {
     setSubmitting(true);
     try {
       const loggedIn = await login(form.email, form.password, token);
-      navigate(homeFor(loggedIn.role), { replace: true });
+      navigate(destinationFor(from, loggedIn.role), { replace: true });
     } catch (err) {
       if (err.status === 429) {
         // The rate limit says wait: count down instead of letting the user keep pressing the button.

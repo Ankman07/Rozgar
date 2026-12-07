@@ -17,7 +17,7 @@ import { MAX_SKILL_LENGTH, MAX_SKILLS, normalizeSkills } from '../utils/jobField
 
 const laborerFields = z.object({
   name: requiredText('Name', 100),
-  age: optional(z.coerce.number().int('Age must be a whole number').min(14, 'Age must be at least 14').max(100, 'Age must be at most 100')),
+  age: optional(z.coerce.number().int('Age must be a whole number').min(18, 'Age must be at least 18').max(100, 'Age must be at most 100')),
   gender: optional(z.enum(['male', 'female', 'other'], { error: 'Gender must be male, female or other' })),
   contact: optional(text(20)),
   aadhaar: optional(aadhaarSchema),

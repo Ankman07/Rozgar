@@ -38,6 +38,22 @@ describe('POST /api/auth/register', () => {
     expect(stored.pan).toBe('ABCDE1234F');
   });
 
+  it('accepts a PAN typed in lowercase and stores it in uppercase', async () => {
+    const response = await api.post('/api/auth/register').send(registrationBody('contractor', { profile: { pan: 'abcde1234f' } }));
+
+    expect(response.status).toBe(201);
+    const stored = await Contractor.findById(response.body.user.profile).select('+pan');
+    expect(stored.pan).toBe('ABCDE1234F');
+  });
+
+  it('201 for a contractor who leaves the PAN empty, as the signup form now allows', async () => {
+    const response = await api.post('/api/auth/register').send(registrationBody('contractor', { profile: { pan: '' } }));
+
+    expect(response.status).toBe(201);
+    const stored = await Contractor.findById(response.body.user.profile).select('+pan');
+    expect(stored.pan).toBeUndefined();
+  });
+
   it('stores a hash, not the password, and links the user to the new profile', async () => {
     const body = registrationBody('laborer');
     const response = await api.post('/api/auth/register').send(body);

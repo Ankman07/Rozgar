@@ -32,6 +32,15 @@ describe('a malformed id is a 400 with a message, never a 500', () => {
     expect(response.body.error).toMatch(/Invalid/);
   });
 
+  it('the 400 names the field but never repeats what the caller sent', async () => {
+    const w = await buildWorld();
+    const response = await authed(api, w.admin.token).get(`/api/laborers/${NOT_AN_ID}`);
+
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({ error: 'Invalid _id' });
+    expect(JSON.stringify(response.body)).not.toContain(NOT_AN_ID);
+  });
+
   it('DELETE /api/jobs/:id › 400 for the contractor', async () => {
     const w = await buildWorld();
     const response = await authed(api, w.contractorA.token).delete(`/api/jobs/${NOT_AN_ID}`);
@@ -87,14 +96,22 @@ describe('a valid id that nothing has is a 404', () => {
 });
 
 describe('PATCH /api/laborers/:id › input checks', () => {
-  it('400 for a value that breaks a rule (age under 14), and nothing changes', async () => {
+  it('400 for a value that breaks a rule (age under 18), and nothing changes', async () => {
     const w = await buildWorld();
     const before = await Laborer.findById(w.laborerX.profile._id).lean();
-    const response = await authed(api, w.laborerX.token).patch(`/api/laborers/${w.laborerX.profile._id}`).send({ age: 5 });
+    const response = await authed(api, w.laborerX.token).patch(`/api/laborers/${w.laborerX.profile._id}`).send({ age: 17 });
 
     expect(response.status).toBe(400);
-    expect(response.body.details.map((detail) => detail.field)).toContain('age');
+    expect(response.body.details).toContainEqual({ field: 'age', message: 'Age must be at least 18' });
     expect((await Laborer.findById(w.laborerX.profile._id).lean()).updatedAt).toEqual(before.updatedAt);
+  });
+
+  it('200 for age 18, the youngest allowed', async () => {
+    const w = await buildWorld();
+    const response = await authed(api, w.laborerX.token).patch(`/api/laborers/${w.laborerX.profile._id}`).send({ age: 18 });
+
+    expect(response.status).toBe(200);
+    expect(response.body.age).toBe(18);
   });
 
   it('400 for an empty body, and for a body with only unknown fields', async () => {

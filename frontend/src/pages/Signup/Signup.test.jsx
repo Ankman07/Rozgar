@@ -231,3 +231,20 @@ describe('Signup', () => {
     expect(widget.mounted).toBe(0);
   });
 });
+
+describe('Signup identity and age fields', () => {
+  it('shows a lowercase PAN in uppercase and does not require one', async () => {
+    const user = setup('/signup?role=contractor');
+    const pan = screen.getByLabelText('PAN');
+    expect(pan).not.toBeRequired();
+    expect(pan).toHaveAttribute('autocapitalize', 'characters');
+    await user.type(pan, 'abcde1234f');
+    expect(pan).toHaveValue('ABCDE1234F');
+  });
+
+  it('tells a laborer the minimum age is 18', () => {
+    setup();
+    expect(screen.getByLabelText('Age')).toHaveAttribute('min', '18');
+    expect(screen.getByLabelText('Age')).toHaveAccessibleDescription('You must be 18 or older.');
+  });
+});

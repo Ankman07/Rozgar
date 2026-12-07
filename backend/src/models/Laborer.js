@@ -4,7 +4,7 @@ import User from './User.js';
 const laborerSchema = new mongoose.Schema(
   {
     name: { type: String, required: [true, 'Name is required'], trim: true },
-    age: { type: Number, min: [14, 'Age must be at least 14'], max: 100 },
+    age: { type: Number, min: [18, 'Age must be at least 18'], max: 100 },
     gender: { type: String, enum: ['male', 'female', 'other'] },
     contact: { type: String, trim: true },
     // Only the last 4 digits are ever stored: the safest data is data we do not keep.

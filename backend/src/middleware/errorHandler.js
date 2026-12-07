@@ -11,8 +11,8 @@ export const errorHandler = (err, req, res, next) => {
     return res.status(400).json({ error: message });
   }
   if (err.name === 'CastError') {
-    // e.g. /api/laborers/not-an-id
-    return res.status(400).json({ error: `Invalid ${err.path}: ${err.value}` });
+    // e.g. /api/laborers/not-an-id. The value is left out: echoing it would put whatever a caller sent into the response.
+    return res.status(400).json({ error: `Invalid ${err.path}` });
   }
   if (err.code === 11000) {
     // A unique index rejected the write (e.g. applying to the same job twice).

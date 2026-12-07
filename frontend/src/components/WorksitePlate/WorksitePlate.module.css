@@ -40,7 +40,11 @@
   object-fit:cover;
 }
 .shot[data-active='true'] { z-index:1; opacity:1; transform:none; }
-.pause { position:absolute; inset:0 auto auto 0; width:1px; height:1px; margin:0; padding:0; border:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; pointer-events:none; }
+/* Always visible: pictures that change by themselves need a stop control that touch and mouse users can find
+   (WCAG 2.2.2). The icon is drawn in CSS: two bars to pause, a triangle once paused. */
+.pause { position:absolute; right:clamp(.6rem,1.4vw,1.1rem); bottom:clamp(.6rem,1.4vw,1.1rem); z-index:3; width:2.75rem; height:2.75rem; margin:0; padding:0; border:1px solid var(--color-inverse); border-radius:50%; background:color-mix(in srgb,var(--color-ink) 78%,transparent); cursor:pointer; }
+.pause::before { content:''; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:.25rem; height:.9rem; border-inline:.25rem solid var(--color-inverse); box-sizing:content-box; }
+.pause[aria-pressed='true']::before { width:.8rem; height:.95rem; border:0; background:var(--color-inverse); clip-path:polygon(0 0,100% 50%,0 100%); transform:translate(-35%,-50%); }
 .mat:focus-within { outline:2px solid var(--color-teal); outline-offset:4px; }
 @media (prefers-reduced-motion:no-preference) {
   .shot[data-shot='in'] { animation:trade-in .72s both var(--ease-out); }

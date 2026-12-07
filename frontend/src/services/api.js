@@ -58,6 +58,12 @@ const request = async (method, path, body, { signal } = {}) => {
       body: body ? JSON.stringify(body) : undefined,
       signal,
     });
+  } catch (err) {
+    // A cancelled request stays an AbortError: callers check for it and stay quiet.
+    if (err.name === 'AbortError') throw err;
+    // fetch's own message ("Failed to fetch") differs between browsers and tells a user nothing to do.
+    // No automatic retry: a POST may have reached the server even though its answer never came back.
+    throw Object.assign(new Error('Could not reach the server. Check your connection and try again.'), { code: 'network' });
   } finally {
     // The answer came (or the request failed or was cancelled): stop the timer, and clear the "slow" state if this
     // request was the one that had set it.

@@ -452,3 +452,22 @@ Responsive WebP sources avoid serving the large image to a small viewport. The n
 Keyboard access is quiet rather than absent: the frame is outlined when focused and can be paused with Space or Enter. It does not take swipe or scroll gestures from the page. The job links and scroll-driven logo are unchanged.
 
 **Interview question:** Why separate artwork from its scene effects? **Answer:** A frame can preserve rich generated linework yet animate inexpensive, distinct props or effects, and the browser can remove the motion entirely without downloading a different or larger picture.
+
+## Bug fixes from testing the live site (2026-12-07)
+
+**What I fixed**
+- The live Content Security Policy still named the placeholder `__API_ORIGIN__`. It now names the API, and the Vercel build runs `check:deploy` so a placeholder cannot ship again.
+- Missing files answered with the app and status 200; there is now a `favicon.ico`, a `robots.txt`, and a rewrite that skips paths containing a dot.
+- Link-preview tags and a share image; a `Permissions-Policy` header.
+- Lowercase PAN is accepted; PAN is optional on the form; the minimum age is 18 ([050](design/decisions/050-minimum-age-18.md)).
+- A network failure shows a sentence a person can act on; login returns you to the page you asked for; invalid-id errors no longer repeat your input; the picture rotation has a visible pause button ([051](design/decisions/051-visible-pause-for-rotating-pictures.md)).
+
+**Why they got through**
+The `check:deploy` script existed and worked, but nothing ran it: a check that depends on someone remembering is not a gate. And one test asserted that the placeholder was still there, so the suite stayed green while production was wrong.
+
+**Mistakes and what they taught**
+- I had noticed the placeholder two sessions earlier and only reported it.
+- The local checkout was 12 commits behind GitHub, without the redesign the bug report describes. Comparing the report with the files showed it before anything was edited. Fetch before you diagnose.
+
+**Interview question:** A single-page app host rewrites every path to `index.html`. What goes wrong, and how do you narrow it?
+**Answer:** Missing images, scripts and `robots.txt` come back as HTML with status 200, which hides broken links and confuses crawlers. Serve real files first and rewrite only paths that look like pages (for example, ones without a dot), then check on a real deployment, because the host's matching rules are not your test runner's.

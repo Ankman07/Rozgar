@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { auth, setUnauthorizedHandler, toQueryString } from './api';
+import { auth, isServerSlow, jobs, setUnauthorizedHandler, SLOW_AFTER_MS, toQueryString } from './api';
 
 const respond = (status, body, headers = {}) =>
   vi.fn(async () => ({
@@ -57,5 +57,36 @@ describe('API errors', () => {
     await expect(auth.login({})).rejects.toMatchObject({ status: 401 });
     expect(onUnauthorized).not.toHaveBeenCalled();
     setUnauthorizedHandler(null);
+  });
+});
+
+describe('network failures', () => {
+  it('replaces the browser message with one a person can act on', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+    await expect(auth.login({})).rejects.toMatchObject({
+      code: 'network',
+      message: 'Could not reach the server. Check your connection and try again.',
+    });
+  });
+
+  it('leaves a cancelled request as an AbortError, which callers ignore', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new DOMException('aborted', 'AbortError'); }));
+    await expect(jobs.search({})).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('clears the "server is waking up" state when a slow request fails', async () => {
+    vi.useFakeTimers();
+    try {
+      let fail;
+      vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve, reject) => { fail = reject; })));
+      const outcome = expect(auth.login({})).rejects.toMatchObject({ code: 'network' });
+      await vi.advanceTimersByTimeAsync(SLOW_AFTER_MS);
+      expect(isServerSlow()).toBe(true);
+      fail(new TypeError('Failed to fetch'));
+      await outcome;
+      expect(isServerSlow()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

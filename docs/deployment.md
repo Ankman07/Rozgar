@@ -72,13 +72,31 @@ Do these in order. Keep every secret in a password manager.
 3. **Upstash Redis.** Create a free database in the region nearest to Render. Copy the `rediss://` connection string (with TLS and password). Free limits (**verified** from the pricing page): 250 MB data (the table says a 256 MB maximum), 10 GB bandwidth per month, **500,000 commands per month**, 1 database, 10,000 commands per second. The steps in the console are **unverified**.
 4. **Cloudflare Turnstile.** Create a **new production widget**, managed mode. Keep the published test keys for local work. Copy the site key and the secret key. Add the frontend hostname to the widget's allowed domains after step 6.
 5. **Render (API).** Create a web service from the GitHub repository, or use the Blueprint (`render.yaml`). The values in the file: root directory `backend`, build command `npm ci --omit=dev`, start command `npm run start:prod`, health check `/api/health`, Node 22, automatic deploys only after the GitHub checks pass (`autoDeployTrigger: checksPass`, **verified** as a supported value). Fill in the dashboard variables from the table above. With `sync: false` Render asks for those values **only when the Blueprint is first created**; a variable added later must be added by hand (**verified**). The first start is **expected to fail** if `CORS_ORIGIN` and `TURNSTILE_ALLOWED_HOSTNAMES` are placeholders: that is the fail-fast check working. Note the service's `https://...onrender.com` address.
-6. **Vercel (frontend).** Import the repository and set **Root Directory** to `frontend` (**verified** in Vercel's monorepo documentation). Set `VITE_API_URL` and `VITE_TURNSTILE_SITE_KEY`. The build command comes from `vercel.json` (`npm run build:prod`). Deploy and note the production address.
-7. **Wire them together.** In Render set `CORS_ORIGIN` to the exact Vercel origin (`https://...vercel.app`, no trailing slash) and `TURNSTILE_ALLOWED_HOSTNAMES` to its hostname. In `frontend/vercel.json` replace `__API_ORIGIN__` with the Render origin, run `cd frontend && npm run check:deploy` (it must pass), commit, push; Vercel redeploys.
+6. **Vercel (frontend).** Import the repository and set **Root Directory** to `frontend` (**verified** in Vercel's monorepo documentation). Set `VITE_API_URL` and `VITE_TURNSTILE_SITE_KEY`. The build command comes from `vercel.json` (`npm run check:deploy && npm run build:prod`), so a leftover placeholder fails the deploy. Deploy and note the production address.
+7. **Wire them together.** In Render set `CORS_ORIGIN` to the exact Vercel origin (`https://...vercel.app`, no trailing slash) and `TURNSTILE_ALLOWED_HOSTNAMES` to its hostname. In `frontend/vercel.json`, the `connect-src` entry names the Render origin (`https://rozgar-api.onrender.com`, which must match `VITE_API_URL`). If you rebuild under another address, change it there (and the two addresses in `frontend/index.html`), run `cd frontend && npm run check:deploy`, commit, push; Vercel redeploys.
 8. **Check the Content Security Policy.** The header is `Content-Security-Policy-Report-Only`, so a mistake logs to the browser console and blocks nothing. Open the live site with the developer console open, use the login, sign-up (including the Turnstile widget), search and dashboard pages, and read the console. Fix any violation for something the app really needs, then rename the header to `Content-Security-Policy`, push, and repeat the walk-through.
 9. **Create demo data by hand through the site** (fake data only): one contractor, one laborer, 8 to 10 realistic jobs, an application and its acceptance. No script inserts data into a hosted database. Do not publish the demo passwords.
 10. **Measure** what the assistant cannot: the cold start (wait about 15 minutes for the service to sleep, then time the first page load and the first API call), and optionally Lighthouse.
 11. **Record** a short GIF of the main flow (no personal data) as `docs/demo.gif`, and take two or three screenshots.
 12. Give the assistant **only public values** for Part C: the two addresses, your timings, scores, and the media files.
+
+### Checks on a Preview deployment (by hand)
+
+No test here can run Vercel's routing, so after changing `vercel.json` check these with plain GET requests:
+
+| Request | Expect |
+| --- | --- |
+| `/login` | 200, the app |
+| `/jobs?q=welding` | 200, the app, with the search applied |
+| `/does-not-exist.png` | 404, not the app's HTML |
+| `/favicon.ico` and `/robots.txt` | 200, an icon and plain text |
+| any page's response headers | `Permissions-Policy: camera=(), microphone=(), geolocation=()` |
+
+A Preview address cannot call the API (CORS allows one origin), so these checks cover the static site only.
+
+### Cold start, as measured
+
+One sample, reported on 2026-12-07 (the time of day was not recorded): the first `GET /api/health` from the live site took **28.5 s**; the next requests took 242 ms (`/api/ready`) and 1,084 ms (`/api/jobs?limit=2`). A single measurement is not a benchmark. It also suggests the instance was asleep, so check that the uptime monitor on `/api/health` is running with an interval of at most 5 minutes.
 
 ## 4. Rolling back, and rebuilding
 

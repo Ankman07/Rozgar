@@ -20,10 +20,8 @@ describe('check:deploy', () => {
     expect(checkVercelJson('{ not json').join(' ')).toMatch(/not valid JSON/);
   });
 
-  it('the real vercel.json in this repository is valid JSON, and until Part B it still has the placeholder', () => {
-    const text = readFileSync(VERCEL_JSON, 'utf8');
-    expect(() => JSON.parse(text)).not.toThrow();
-    expect(text).toContain(PLACEHOLDER); // when this fails, the placeholder was replaced: delete this assertion then
+  it('the real vercel.json in this repository passes the check', () => {
+    expect(checkVercelJson(readFileSync(VERCEL_JSON, 'utf8'))).toEqual([]);
   });
 });
 
@@ -31,8 +29,24 @@ describe('vercel.json', () => {
   const config = JSON.parse(readFileSync(VERCEL_JSON, 'utf8'));
   const headerValue = (key) => config.headers.flatMap((entry) => entry.headers).find((header) => header.key === key)?.value;
 
+  // Vercel matches `source` with its own path-to-regexp rules. A RegExp is a close stand-in for this simple
+  // pattern, but only a real deployment proves it (see the checklist in docs/deployment.md).
+  const rewritten = (pathname) => config.rewrites.some(({ source }) => new RegExp(`^${source}$`).test(pathname));
+
   it('sends every deep link to index.html, so refreshing /dashboard is not a 404', () => {
-    expect(config.rewrites).toContainEqual({ source: '/(.*)', destination: '/index.html' });
+    for (const pathname of ['/', '/login', '/signup', '/jobs', '/dashboard', '/notifications', '/does-not-exist']) {
+      expect(rewritten(pathname), pathname).toBe(true);
+    }
+  });
+
+  it('does not answer a missing file with the app, so it can be a real 404', () => {
+    for (const pathname of ['/does-not-exist.png', '/favicon.svg', '/assets/gone-123.js']) {
+      expect(rewritten(pathname), pathname).toBe(false);
+    }
+  });
+
+  it('turns off browser features the app never uses', () => {
+    expect(headerValue('Permissions-Policy')).toBe('camera=(), microphone=(), geolocation=()');
   });
 
   it('sets the security headers', () => {
@@ -47,12 +61,12 @@ describe('vercel.json', () => {
     expect(policy).toContain("default-src 'self'");
     expect(policy).toMatch(/script-src [^;]*https:\/\/challenges\.cloudflare\.com/);
     expect(policy).toMatch(/frame-src [^;]*https:\/\/challenges\.cloudflare\.com/);
-    expect(policy).toMatch(/connect-src [^;]*__API_ORIGIN__/);
+    expect(policy).toMatch(/connect-src 'self' https:\/\/rozgar-api\.onrender\.com;/); // origin only: no path, no slash
     expect(policy).toContain("frame-ancestors 'none'");
     expect(policy).not.toMatch(/script-src [^;]*unsafe-inline/); // scripts never get unsafe-inline
   });
 
-  it('builds with the production command that checks the environment', () => {
-    expect(config.buildCommand).toBe('npm run build:prod');
+  it('refuses to deploy a leftover placeholder, then builds with the production command', () => {
+    expect(config.buildCommand).toBe('npm run check:deploy && npm run build:prod');
   });
 });

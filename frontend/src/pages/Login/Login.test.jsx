@@ -169,3 +169,44 @@ describe('Login', () => {
     expect(screen.getByText('ADMIN PAGE')).toBeInTheDocument();
   });
 });
+
+describe('Login return address', () => {
+  const renderFrom = (from) => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={[{ pathname: '/login', state: { from } }]}>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route path="/dashboard" element={<p>DASHBOARD</p>} />
+          <Route path="/notifications" element={<p>NOTIFICATIONS</p>} />
+          <Route path="/admin" element={<p>ADMIN PAGE</p>} />
+        </Routes>
+      </MemoryRouter>
+    );
+    return user;
+  };
+  const logIn = async (from) => {
+    auth.login.mockResolvedValue({ role: 'laborer' });
+    const user = renderFrom(from);
+    await fillIn(user);
+    await user.click(screen.getByRole('button', { name: 'solve captcha' }));
+    await user.click(submitButton());
+  };
+
+  it('goes back to the page that sent the visitor to log in', async () => {
+    await logIn('/notifications');
+    expect(await screen.findByText('NOTIFICATIONS')).toBeInTheDocument();
+  });
+
+  it.each(['https://evil.example/', '//evil.example', '/admin'])('ignores %s for a laborer and goes home', async (from) => {
+    await logIn(from);
+    expect(await screen.findByText('DASHBOARD')).toBeInTheDocument();
+  });
+
+  it('uses the return address too when the user is already logged in by the time the page draws', () => {
+    // After login() the context has a user, so the page's own redirect can run before navigate() does.
+    auth.user = { role: 'laborer' };
+    renderFrom('/notifications');
+    expect(screen.getByText('NOTIFICATIONS')).toBeInTheDocument();
+  });
+});

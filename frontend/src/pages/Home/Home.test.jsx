@@ -6,7 +6,7 @@ import Home from '.';
 
 vi.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ user: null }) }));
 
-it('keeps the job routes and keyboard pause without visual carousel chrome', async () => {
+it('keeps the job routes and a keyboard-operable pause, with no captions or icons in the carousel', async () => {
   const user = userEvent.setup();
   render(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Home /></MemoryRouter>);
   const work = screen.getByRole('link', { name: 'Find work' });
