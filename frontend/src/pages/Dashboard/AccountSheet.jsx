@@ -14,7 +14,7 @@ export default function AccountSheet({ user, profile, onJobs }) {
     hiring ? ['Business type', profile?.businessType] : ['Skills', profile?.skills],
   ].filter(([, value]) => typeof value === 'string' && value.trim());
   return (
-    <article className={styles.sheet}>
+    <article className={styles.sheet} data-role={user.role}>
       <div className={styles.spine} aria-hidden="true"><i /> <span>ROZGAR / WORKSPACE</span><b>{hiring ? 'C' : 'W'} 01</b></div>
       <div className={styles.body}>
         <p className={styles.kicker}><i /> Account record</p>

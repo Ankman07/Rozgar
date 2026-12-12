@@ -11,7 +11,7 @@ const ALERT_TYPES = [
 ];
 
 const SAMPLE_MESSAGES = [
-  'New job match: Construction Worker needed in New York',
+  'New job match: Construction Worker needed in Nagpur',
   'Your application for Plumber position has been viewed',
   'Reminder: Complete your safety training course',
   'New message from employer regarding your application',

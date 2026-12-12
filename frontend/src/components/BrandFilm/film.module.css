@@ -2,7 +2,7 @@
   --join: 1;
   --plate-hairline: var(--color-border);
   --plate-etch: color-mix(in srgb, var(--color-ink) 18%, transparent);
-  --plate-brass: color-mix(in srgb, var(--color-action-dark) 54%, var(--color-border));
+  --plate-brass: var(--color-ink);
   display: grid;
   position: relative;
   isolation: isolate;
@@ -10,15 +10,6 @@
   min-inline-size: 0;
   aspect-ratio: 16 / 10;
   overflow: hidden;
-  border: 1px solid var(--plate-brass);
-  border-radius: var(--radius-control);
-  background-color: var(--color-page);
-  background-image:
-    radial-gradient(ellipse at 72% 19%, var(--color-surface) 0, transparent 54%),
-    radial-gradient(ellipse at 50% 36%, var(--color-surface-soft), transparent 72%),
-    repeating-linear-gradient(112deg, rgb(12 28 58 / .022) 0 1px, transparent 1px 3px),
-    linear-gradient(140deg, var(--color-page) 12%, var(--color-surface-muted) 90%);
-  box-shadow: inset 0 1px 0 var(--color-surface), 0 1rem 2.8rem -.7rem var(--color-ink);
 }
 .plate::before {
   position: absolute;
@@ -52,7 +43,7 @@
 }
 .mark {
   position: relative;
-  inline-size: min(39%, 13.2rem);
+  inline-size: min(44%, 16rem);
   aspect-ratio: 504 / 541;
 }
 .mark img {
@@ -75,12 +66,12 @@
      apart. The untouched mark restores exact edges as the pieces meet. */
   .orange {
     clip-path: polygon(0 0, 100% 0, 100% 60.84%, 77% 60.84%, 75.6% 61.79%, 73.4% 62.32%, 71.6% 63.06%, 69.8% 63.61%, 66.5% 64.54%, 63.7% 65.14%, 61.3% 65.47%, 53% 65.84%, 28.35% 65.84%, 28.35% 23.85%, 0 23.85%);
-    transform: translate(calc(var(--separation) * 24%), calc(var(--separation) * -18%)) rotate(calc(var(--separation) * 9deg));
+    transform: translate(calc(var(--separation) * -48%), calc(var(--separation) * -32%)) rotate(calc(var(--separation) * -95deg));
     transform-origin: 53% 53%;
   }
   .navy {
     clip-path: polygon(0 24.18%, 27.97% 24.18%, 27.97% 66.34%, 53% 66.34%, 61.3% 65.97%, 63.7% 65.64%, 66.5% 65.04%, 69.8% 64.11%, 71.6% 63.56%, 73.4% 62.82%, 75.6% 62.29%, 77% 61.34%, 100% 61.34%, 100% 100%, 0 100%);
-    transform: translate(calc(var(--separation) * -26%), calc(var(--separation) * 15%)) rotate(calc(var(--separation) * -8deg));
+    transform: translateY(calc(var(--separation) * 58%));
     transform-origin: 45% 58%;
   }
 }

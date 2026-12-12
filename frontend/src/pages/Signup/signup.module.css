@@ -3,8 +3,8 @@
 .header h1 { margin:0; color:var(--color-ink); font:700 clamp(2.2rem,4vw,3.5rem)/1.07 var(--font-display); letter-spacing:-.045em; }
 .intro { margin:.7rem 0 0; color:var(--color-text-muted); line-height:1.55; }
 .content { min-width:0; }
-.tabs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin-block:1.15rem 1.5rem; border:1px solid var(--color-border-strong); border-radius:.5rem; padding:3px; gap:3px; background:var(--color-surface); }
-.tabButton { position:relative; min-height:46px; padding:.6rem; border:0; border-radius:.32rem; cursor:pointer; background:transparent; color:var(--color-text-muted); font:650 1rem/1.4 var(--font-body); }
+.tabs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin-block:1.15rem 1.5rem; border:1px solid var(--color-ink); }
+.tabButton { position:relative; min-height:48px; padding:.6rem; border:0; cursor:pointer; background:transparent; color:var(--color-text-muted); font:620 1rem/1.4 var(--font-body); transition:background .3s,color .3s; }
 .tabButton:hover { color:var(--color-ink); background:var(--color-surface-muted); }
 .tabButton.active { color:var(--color-inverse); background:var(--color-ink); }
 .tabButton.active::before { content:""; display:inline-block; width:.42em; height:.73em; margin-inline-end:.62em; border:solid currentColor; border-width:0 2px 2px 0; transform:translateY(-.08em) rotate(45deg); }
@@ -13,7 +13,9 @@
 .progressBar p { margin:0 0 .5rem; font:650 .72rem/1.55 var(--font-mono); text-transform:uppercase; letter-spacing:.08em; color:var(--color-teal); }
 .progressBar ol { list-style:none; margin:0; padding:0; display:flex; gap:.45rem; }
 .progressBar li { flex:1 1 0; border-block-start:3px solid var(--color-border); padding-block-start:.4rem; color:var(--color-text-muted); font-size:.83rem; line-height:1.45; overflow-wrap:anywhere; }
-.progressBar li.reached { border-color:var(--color-teal); }
+.progressBar li.reached { border-color:var(--color-action); }
+.section { animation:section-in .5s var(--snap); }
+@keyframes section-in { from { opacity:0; transform:translateY(.6rem); } }
 .progressBar li[aria-current] { font-weight:750; color:var(--color-ink); }
 .section { min-width:0; margin-block:0 .6rem; }
 .section h2 { margin:0 0 .8rem; font:650 1.23rem/1.3 var(--font-display); color:var(--color-ink); letter-spacing:-.02em; }

@@ -6,7 +6,8 @@
   transition: border-color var(--motion-fast) var(--ease-out), background-color var(--motion-fast);
 }
 .group input::placeholder, .group textarea::placeholder { color: var(--color-text-muted); opacity: .94; }
-.group :is(input,select,textarea):focus-visible { border-color: var(--color-focus); }
+.group :is(input,select,textarea):focus-visible { border-color: var(--color-ink); box-shadow: inset 4px 0 var(--color-action); }
+.group:focus-within label { color:var(--color-teal); }
 .group :is(input,select,textarea):disabled { background-color: var(--color-surface-muted); }
 .group textarea { min-height: 100px; resize: vertical; }
 .hint, .error { display: block; margin-block-start: .36rem; font-size: .85rem; }

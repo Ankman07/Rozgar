@@ -151,7 +151,7 @@ const Signup = () => {
   );
 
   return (
-    <AccessLayout signup>
+    <AccessLayout signup hiring={tab === 'contractor'}>
       <header className={styles.header}>
         <p className={styles.kicker}>New account</p>
         <h1>Registration Portal</h1>

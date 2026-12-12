@@ -36,3 +36,21 @@ it('labels sample data and responds without claiming it enrolled a worker', () =
   fireEvent.click(screen.getAllByRole('button', { name: 'Enroll' })[0]);
   expect(screen.getByRole('status')).toHaveTextContent(/preview only.*nothing was saved or sent/i);
 });
+
+it('starts the next section at the top when a long workspace page has scrolled', () => {
+  session.user = { role: 'contractor', email: 'me@example.test' };
+  session.profile = null;
+  const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  vi.stubGlobal('scrollY', 385);
+  try {
+    render(<MemoryRouter><Dashboard /></MemoryRouter>);
+    expect(scroll).not.toHaveBeenCalled();
+    const nav = screen.getByRole('navigation', { name: 'Workspace sections' });
+    fireEvent.click(within(nav).getByRole('button', { name: 'Job Posting' }));
+    expect(screen.getByRole('heading', { name: 'Publish a listing' })).toBeVisible();
+    expect(scroll).toHaveBeenCalledWith(0, 0);
+  } finally {
+    scroll.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});

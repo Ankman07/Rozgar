@@ -9,6 +9,15 @@ body {
   color: var(--color-text);
   font: 400 1rem/1.55 var(--font-body);
   text-rendering: optimizeLegibility;
+  letter-spacing: -.018em;
+}
+button { letter-spacing: inherit; }
+a,button,summary { touch-action: manipulation; }
+button svg, a svg { flex-shrink: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  html:has(#work-main) { scroll-behavior: smooth; }
+  @keyframes enterPage { from { opacity: 0; transform: translateY(.6rem); } }
+  main:not(#work-main) { animation: enterPage 440ms var(--snap); }
 }
 #root { min-height: 100vh; min-height: 100svh; }
 button, input, select, textarea { font: inherit; }

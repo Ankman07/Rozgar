@@ -1,5 +1,7 @@
 .table { width: 100%; border-collapse: collapse; font-size: .94rem; }
 .table th, .table td { padding: .78rem .85rem; text-align: start; border-bottom: 1px solid var(--color-border); }
-.table th { color: var(--color-text); background-color: var(--color-surface-muted); font-size: .81rem; }
+.table th { color:var(--color-ink); background-color:var(--color-surface-muted); font:600 .75rem/1.4 var(--font-mono); text-transform:uppercase; letter-spacing:.05em; }
+.table tr { transition:background .25s; }
+.table tr:hover { background-color:var(--color-surface-soft); }
 .actions { display: flex; gap: .5rem; flex-wrap: wrap; }
 @media (max-width: 768px) { .table { display: block; max-width:100%; overflow-x:auto; } }

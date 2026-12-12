@@ -160,7 +160,7 @@ const JobSearch = ({ renderAction }) => {
       <div className={desk.layout}>
         <form role="search" aria-label="Job search" className={`${styles.filters} ${desk.filters}`} onSubmit={(e) => e.preventDefault()}>
           <div className={desk.panelTitle}>
-            <i aria-hidden="true" /><h2>Filter desk</h2>
+            <i aria-hidden="true" /><h2>Search jobs</h2>
             <a href={`#${resultsId}`} className={desk.jump}>Jump to listings <span aria-hidden="true">↓</span></a>
           </div>
           <div className={styles.primaryFields}>
@@ -204,11 +204,12 @@ const JobSearch = ({ renderAction }) => {
         </form>
         <div className={desk.results}>
           <header className={desk.resultsHead}>
-            <p className={desk.label}><span aria-hidden="true" /> Work index</p>
             <div className={desk.titleRow}>
               <h2 id={resultsId} ref={resultsHeading} tabIndex="-1">Job listings</h2>
               <div className={styles.summary} aria-live="polite">
-                {loading ? 'Searching...' : settled && `${result.total} ${result.total === 1 ? 'job' : 'jobs'} found`}
+                {loading ? 'Searching...' : settled && (
+                  <span key={result.total}>{`${result.total} ${result.total === 1 ? 'job' : 'jobs'} found`}</span>
+                )}
               </div>
             </div>
           </header>
@@ -257,7 +258,7 @@ const JobSearch = ({ renderAction }) => {
                   <strong className={styles.title}>{job.title}</strong>
                   {(job.location || job.pay) && (
                     <dl className={styles.facts}>
-                      {job.pay && <div className={styles.pay}><dt>Pay</dt><dd>{formatPay(job.pay)}</dd></div>}
+                      {job.pay && <div className={styles.pay}><dt>Pay</dt><dd><span>₹</span>{formatPay(job.pay)}</dd></div>}
                       {job.location && <div><dt>Location</dt><dd>{job.location}</dd></div>}
                     </dl>
                   )}

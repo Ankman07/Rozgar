@@ -5,7 +5,8 @@
   padding: .72rem 1.2rem; color: var(--btn-fg); font-weight: 700; line-height: 1.3; text-align: center;
   transition: background var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out);
 }
-.btn:not(:disabled):hover { background: var(--btn-hover); }
+.btn:not(:disabled):hover { background: var(--btn-hover); transform: translateY(-2px); }
+.btn:focus-visible { outline-offset: 4px; }
 .btn:not(:disabled):active { transform: translateY(1px); }
 .btn:disabled { --btn-bg: var(--color-surface-muted); --btn-fg: var(--color-text-muted); --btn-line: var(--color-border); }
 .secondary { --btn-bg: var(--color-surface); --btn-fg: var(--color-text); --btn-line: var(--color-border-strong); --btn-hover: var(--color-page); }

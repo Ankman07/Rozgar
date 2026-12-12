@@ -46,7 +46,7 @@ export default function ListingProof({ draft, company }) {
       </p>
       <dl className={styles.facts}>
         <div><dt>Location</dt><dd>{draft.location.trim() || 'Not specified'}</dd></div>
-        <div><dt>Pay</dt><dd>{payOnProof(draft)}</dd></div>
+        <div><dt>Pay (₹)</dt><dd>{payOnProof(draft)}</dd></div>
       </dl>
       {skills.length > 0 && <div className={styles.skills}><p>Skills</p><ul>
         {skills.map(skill => <li key={skill}>{skill}</li>)}

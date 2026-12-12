@@ -241,7 +241,7 @@ const JobPostings = () => {
                   <strong>{job.title}</strong>
                   {job.postedBy?.companyName && ` - ${job.postedBy.companyName}`}
                   {job.location && ` - ${job.location}`}
-                  {job.pay && ` (${formatPay(job.pay)})`}
+                  {job.pay && ` (₹${formatPay(job.pay)})`}
                   {job.status === 'closed' && ' [closed]'}
                 </span>
                 <span className={styles.actions}>

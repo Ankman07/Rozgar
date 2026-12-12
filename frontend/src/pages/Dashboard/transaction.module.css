@@ -6,6 +6,11 @@
 }
 
 .application { min-inline-size: 0; }
+.check { color: var(--color-success); }
+@media (prefers-reduced-motion: no-preference) {
+  .check path { stroke-dasharray: 1; animation: confirm .38s var(--ease-out) backwards; }
+  @keyframes confirm { from { stroke-dashoffset: 1; } }
+}
 .cardStatus {
   max-inline-size: 18ch;
   margin: .4rem 0 0;

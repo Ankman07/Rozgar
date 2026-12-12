@@ -18,7 +18,7 @@ const BrowseJobs = () => {
     record(job._id, { type: 'pending', message: 'Sending your application…' });
     try {
       await applications.apply(job._id, {}); // the API knows who is applying from the login token
-      record(job._id, { type: 'applied', message: `Applied to "${job.title}".` });
+      record(job._id, { type: 'applied', submitted: true, message: `Applied to "${job.title}".` });
     } catch (err) {
       // A previous visit or another device may have submitted this application.
       if (err.status === 409) {
@@ -42,6 +42,12 @@ const BrowseJobs = () => {
             return (
               <div className={transactionStyles.application}>
                 <Button small variant={applied ? 'success' : 'primary'} disabled={applied || pending} onClick={() => apply(job)}>
+                  {result?.submitted && (
+                    <svg className={transactionStyles.check} aria-hidden="true" viewBox="0 0 24 24" width="17" height="17"
+                      fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M4 12l5 5L20 6" pathLength="1" />
+                    </svg>
+                  )}
                   {applied ? 'Applied' : pending ? 'Applying…' : 'Apply'}
                 </Button>
                 <p

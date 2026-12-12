@@ -1,6 +1,13 @@
 .root { width:100%; align-self:stretch; min-height:100vh; color:var(--color-text); background:var(--color-page); }
 .main { max-width:78rem; margin-inline:auto; padding:clamp(1.6rem,4.5vw,3.5rem) var(--gutter); }
-.pageHeader { padding-block-end:1.4rem; }
+.pageHeader { padding-block-end:2.3rem; }
+.pageHeader .label { color:var(--color-ink); }
+.label::before { content:''; display:inline-block; width:1.5rem; height:.72rem; background:repeating-linear-gradient(90deg,var(--color-action) 0 24%,transparent 24% 38%); transform:skew(-21deg); margin-right:.8rem; }
+.pageHeader h1::after { content:'.'; color:var(--color-action); }
+.container .card { border-top:2px solid var(--color-ink); }
+.list .item::before { background:var(--color-action); border-radius:0; transform:skew(-18deg); }
+.item { animation:notice .48s var(--snap); }
+@keyframes notice { from { transform:translateX(.8rem); opacity:.3; } }
 .label { margin:0 0 .65rem; color:var(--color-teal); font:650 .72rem/1.55 var(--font-mono); letter-spacing:.08em; text-transform:uppercase; }
 .pageHeader h1 { color:var(--color-ink); margin:0; font:700 clamp(2.2rem,4.8vw,4rem)/1.08 var(--font-display); letter-spacing:-.045em; }
 .intro { margin:.75rem 0 0; max-width:64ch; line-height:1.55; color:var(--color-text-muted); }

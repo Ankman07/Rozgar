@@ -1,4 +1,20 @@
-.sheet { max-width:58rem; position:relative; border:1px solid var(--color-border); border-block-start:3px solid var(--color-teal); background:var(--color-surface-soft); color:var(--color-ink); }
+.sheet { position:relative; color:var(--color-ink); }
+.sheet .spine { margin:0; color:var(--color-ink); border-block:1px solid var(--color-ink); }
+.sheet .spine i { color:var(--color-action-dark); }
+.sheet .body { padding:clamp(1.5rem,4vw,3.5rem) 0; }
+.sheet .action { color:var(--color-on-action); background:var(--color-action); min-height:50px; padding-inline:1.35rem; }
+.sheet .action:hover { background:var(--color-action-hover); }
+.sheet .record h2 { border-bottom:1px solid var(--color-ink); }
+.sheet .kicker { display:none; }
+@media (min-width:1100px) {
+  .sheet .body { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,.9fr); column-gap:5%; }
+  .body > * { grid-column:1; }
+  .body .action { justify-self:start; }
+  .body .tryout { grid-column:1/-1; }
+  .body::before { content:''; grid-column:2; grid-row:1/5; align-self:end; max-height:100%; aspect-ratio:1/1; width:100%; background:bottom right / contain no-repeat url('/editions/construction-small.webp'); mix-blend-mode:multiply; animation: print .7s var(--snap); }
+  .sheet[data-role=laborer] .body::before { background-image:url('/editions/plumbing-small.webp'); }
+  @keyframes print { from { clip-path:inset(0 100% 0 0); } to { clip-path:inset(0); } }
+}
 .spine { margin-inline:clamp(1rem,4vw,3rem); padding-block:.85rem; border-block-end:1px solid var(--color-border); display:flex; align-items:center; gap:.65rem; color:var(--color-teal); font:650 .7rem/1.4 var(--font-mono); letter-spacing:.09em; }
 .spine i { width:2rem; height:.6rem; background:repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 6px); border-block-end:1px solid currentColor; }
 .spine b { margin-inline-start:auto; font:inherit; }

@@ -1,30 +1,11 @@
 .deck { min-width:0; margin:0; }
-.mat {
-  --brass:color-mix(in oklab,var(--color-action-hover) 58%,var(--color-ink));
-  --glint:color-mix(in oklab,var(--color-inverse) 27%,var(--brass));
-  --ink-linen:color-mix(in oklab,var(--color-teal) 55%,var(--color-ink));
-  position:relative;
-  padding:clamp(.36rem,.8vw,.7rem);
-  border:1px solid var(--brass);
-  border-radius:.17rem;
-  background:repeating-linear-gradient(108deg,transparent 0 3px,color-mix(in srgb,var(--color-inverse) 4%,transparent) 3px 4px),linear-gradient(149deg,var(--ink-linen),var(--color-ink) 76%);
-  box-shadow:0 1px 0 var(--color-border-strong),0 20px 36px -25px var(--color-ink);
-}
-.mat::after {
-  --etch:linear-gradient(var(--glint),var(--brass));
-  content:'';
-  position:absolute;
-  pointer-events:none;
-  inset:2px;
-  background:var(--etch) left top / 1.5rem 1px no-repeat,var(--etch) left top / 1px .9rem no-repeat,var(--etch) right bottom / 1.5rem 1px no-repeat,var(--etch) right bottom / 1px .9rem no-repeat;
-}
+.mat { position:relative; }
 .stage {
   --entry-x:11%;
   --exit-x:-11%;
   position:relative;
   aspect-ratio:6 / 5;
   overflow:hidden;
-  outline:1px solid var(--brass);
   background:var(--color-ink);
 }
 .shot {
@@ -39,6 +20,9 @@
   display:block;
   object-fit:cover;
 }
+.shot { filter:grayscale(1); transition:filter .6s var(--snap); }
+.deck:hover .shot,.deck:focus-within .shot,.deck:has([aria-pressed=true]) .shot { filter:none; }
+@media (hover:none) { .shot { filter:none; } }
 .shot[data-active='true'] { z-index:1; opacity:1; transform:none; }
 /* Always visible: pictures that change by themselves need a stop control that touch and mouse users can find
    (WCAG 2.2.2). The icon is drawn in CSS: two bars to pause, a triangle once paused. */

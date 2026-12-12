@@ -248,14 +248,17 @@ it('laborer: confirms each job independently, explains a prior application, and 
   fireEvent.click(welder.getByRole('button', { name: 'Apply' }));
   const pending = welder.getByRole('button', { name: /Applying/ });
   expect(pending).toBeDisabled();
+  expect(pending.querySelector('svg')).toBeNull();
   fireEvent.click(pending);
   expect(mason.getByRole('button', { name: 'Apply' })).toBeEnabled();
   respondToApplication();
   expect(await welder.findByRole('button', { name: 'Applied' })).toBeDisabled();
+  expect(welder.getByRole('button', { name: 'Applied' }).querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
   expect(welder.getByRole('status')).toHaveTextContent(/Applied to .*Fixture welder/i);
   fireEvent.click(welder.getByRole('button', { name: 'Applied' }));
   fireEvent.click(mason.getByRole('button', { name: 'Apply' }));
   expect(await mason.findByRole('button', { name: 'Applied' })).toBeDisabled();
+  expect(mason.getByRole('button', { name: 'Applied' }).querySelector('svg')).toBeNull();
   expect(mason.getByRole('status')).toHaveTextContent(/already applied to .*Fixture mason/i);
   press(/Applications/i);
   await screen.findByText('pending');

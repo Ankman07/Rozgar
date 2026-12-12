@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import Brand from '../../components/Brand';
 import FieldIcon from '../../components/FieldIcon';
@@ -8,6 +9,12 @@ import styles from './navbar.module.css';
 // The bottom block shows who is logged in with a Logout button, or Login and Signup links when nobody is.
 const Navbar = ({ title = 'Workspace', items, active, onSelect }) => {
   const { user, logout } = useAuth();
+  // Sections share a URL, so RouteArrival only handles the initial visit.
+  const previous = useRef(active);
+  useLayoutEffect(() => {
+    if (previous.current !== active && window.scrollY > 0) window.scrollTo(0, 0);
+    previous.current = active;
+  }, [active]);
 
   return (
     <aside className={styles.root}>
