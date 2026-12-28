@@ -92,7 +92,8 @@ They write only under a key prefix of their own (`rozgar:test-<random>`) and del
 
 - `role` must be `laborer` or `contractor`. `role: "admin"` is refused (400).
 - The password must be 8 to 72 bytes long (bcrypt ignores everything after 72 bytes).
-- `profile` holds the laborer or contractor fields. For a laborer: `name`, `currentLocation` (required), and optional `age` (18 to 100), `gender`, `contact`, `aadhaar`, `education`, `skills`, `language`. For a contractor: `companyName`, `businessType`, `contactDetails` (required), and optional `pan`, `jobPosting`, `operationalLocation`.
+- `profile` holds the laborer or contractor fields. For a laborer: `name` and a place (`districtCode`, or for old clients `currentLocation`) are required, and `age` (18 to 100), `gender`, `contact`, `aadhaar`, `education`, `skills`, `language` are optional. For a contractor: `companyName`, `businessType`, `contactDetails` (required), and optional `pan`, `jobPosting`, `districtCode`, `operationalLocation`.
+- `districtCode` is an official district number from `src/data/districts.json` (490 is Pune), sent as a number. `currentLocation` and `operationalLocation` are an optional area or landmark next to it.
 - `aadhaar` must be 12 digits, but **only the last 4 are stored** (`aadhaarLast4`). `pan` must look like `ABCDE1234F`.
 - An unknown email and a wrong password give the same 401 message, "Invalid email or password".
 - Send the token as `Authorization: Bearer $TOKEN`. It lasts `JWT_EXPIRES_IN` (1 hour by default). **401** means not logged in (no, bad or expired token); **403** means logged in but not allowed.
@@ -154,18 +155,18 @@ Anything else gets 401 (not logged in) or 403 (not allowed). A record that does 
 
 Every write accepts only an allowlist of fields. Extra fields are ignored, and an update with no allowed field gets 400. A body over 10 KB gets 413. `$TOKEN` below is the token of a user who is allowed to make the call.
 
-Jobs (`GET /api/jobs` shows each job with `postedBy` replaced by the contractor's `companyName` and `operationalLocation` only):
+Jobs (`GET /api/jobs` shows each job with `postedBy` replaced by the contractor's `companyName`, `districtCode` and `operationalLocation` only):
 
 | Method + URL | Body | Success | Errors |
 | --- | --- | --- | --- |
-| `POST /api/jobs` | `{ title, description, skills?, pay?, location? }` | 201 + job | 400, 401, 403 |
+| `POST /api/jobs` | `{ title, description, skills?, pay?, districtCode?, location? }` | 201 + job | 400, 401, 403 |
 | `GET /api/jobs?...` | query parameters, below | 200 + `{ data, page, limit, total, totalPages }` | 400 bad parameter |
 | `GET /api/jobs/:id` | | 200 + job (open or closed) | 400 bad id, 404 |
-| `PATCH /api/jobs/:id` | any of `title, description, skills, pay, location, status` (`open` or `closed`) | 200 + job | 400, 401, 403, 404 |
+| `PATCH /api/jobs/:id` | any of `title, description, skills, pay, districtCode, location, status` (`open` or `closed`) | 200 + job | 400, 401, 403, 404 |
 | `DELETE /api/jobs/:id` | | 204, no body | 400, 401, 403, 404 |
 | `GET /api/contractors/:contractorId/jobs?...` | the same query parameters, plus `status` for the owner | 200 + `{ data, page, limit, total, totalPages }` | 400, 404 contractor |
 
-A job's `skills` is a list of strings (`["welding", "steel fixing"]`, at most 15, each at most 40 characters; the server lowercases and de-duplicates them), and `pay` is `{ "min": 500, "max": 800, "period": "day" }` with numbers (`period` is `day` or `month`, `max` at least `min`). The server also sets `locationKey` (a trimmed lowercase copy of `location`, used for filtering, and kept in step when the location is changed).
+A job's `skills` is a list of strings (`["welding", "steel fixing"]`, at most 15, each at most 40 characters; the server lowercases and de-duplicates them), and `pay` is `{ "min": 500, "max": 800, "period": "day" }` with numbers (`period` is `day` or `month`, `max` at least `min`). `districtCode` says where the job is; it is optional for now so that old clients keep working ([054](../docs/design/decisions/054-expand-then-contract-for-shared-fields.md)), and a job without one is not returned by a district search. `location` is an optional area or landmark. The server also sets `locationKey` (a trimmed lowercase copy of `location`, used only by the old `?location=` filter, and kept in step when the location is changed).
 
 ### Searching: `GET /api/jobs`
 
@@ -174,22 +175,25 @@ Public, no login. Returns open jobs only.
 | Parameter | Rule |
 | --- | --- |
 | `q` | Keyword, up to 100 characters. A text index over title, description and skills (title weighs most). Several words match jobs with any of them; `"arc welding"` in quotes is a phrase; `welder -arc` excludes a word. Whole words only, after English stemming: "plumbers" finds "plumber", but "plumb" does not find "plumber" |
-| `location` | Exact match on the normalized location. A text such as `.*` is just text |
+| `district` | An official district code from `src/data/districts.json`, for example `490`. Any other value is a 400 |
+| `nearby` | `true` or `false`. `true` also includes the districts near `district`: the filter becomes a list of codes worked out in advance, not a distance calculation. Needs `district` |
+| `location` | The old text filter, kept for old links: an exact match on the normalized location. A text such as `.*` is just text |
 | `skill` | One skill, or repeated (`skill=a&skill=b`) for jobs that need all of them. At most 5 |
 | `minPay`, `maxPay` | Numbers from 0. A job matches if its pay range overlaps the one you give (see the root README). Both need `period` |
 | `period` | `day` or `month` |
 | `sort` | `newest`, `relevance` (needs `q`), `payHigh` (needs `period`). Default: `newest`, or best match when `q` is given |
 | `page`, `limit` | `page` from 1 (up to 1,000,000), `limit` 1 to 50, default 20 |
 
-Every sort ends with `_id`, so jobs that share a `createdAt` keep a fixed order from page to page. A page past the last returns 200 with `data: []` and the real `total`. Invalid input returns 400 with `details`; for example `limit=1000`, `page=0`, `sort=relevance` without `q`, `minPay` without `period`, or more than 5 skills. `status` is ignored on this public route.
+Every sort ends with `_id`, so jobs that share a `createdAt` keep a fixed order from page to page. A page past the last returns 200 with `data: []` and the real `total`. Invalid input returns 400 with `details`; for example `limit=1000`, `page=0`, `sort=relevance` without `q`, `minPay` without `period`, `nearby` without `district`, or more than 5 skills. `status` is ignored on this public route.
 
 `GET /api/contractors/:contractorId/jobs` takes the same parameters. Anyone gets that contractor's open jobs. If the caller is logged in as that contractor, `status=open|closed|all` is honoured (default `open`); for anyone else it is ignored. A bad or expired token on this route is treated as no token, not as a 401.
 
 ```
 curl -X POST localhost:5000/api/jobs -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" \
-  -d '{"title":"Welder","description":"Weld steel frames","location":"Pune","skills":["welding","steel fixing"],"pay":{"min":600,"max":900,"period":"day"}}'
+  -d '{"title":"Welder","description":"Weld steel frames","districtCode":490,"location":"Hinjewadi","skills":["welding","steel fixing"],"pay":{"min":600,"max":900,"period":"day"}}'
 curl "localhost:5000/api/jobs"
-curl "localhost:5000/api/jobs?q=welder&location=Pune&sort=relevance"
+curl "localhost:5000/api/jobs?district=490&nearby=true"
+curl "localhost:5000/api/jobs?q=welder&district=490&sort=relevance"
 curl "localhost:5000/api/jobs?skill=welding&skill=steel%20fixing&minPay=600&period=day&page=2&limit=10"
 curl "localhost:5000/api/jobs?sort=payHigh&period=month"
 curl localhost:5000/api/jobs/<jobId>
@@ -200,15 +204,15 @@ curl "localhost:5000/api/contractors/<contractorProfileId>/jobs?status=all&page=
 
 ### Indexes
 
-The Job model declares six indexes (see `src/models/Job.js`): `postedBy`; a weighted text index; `{status, locationKey, createdAt, _id}`; `{status, skills, createdAt, _id}`; `{status, createdAt, _id}` for the unfiltered list; and `{status, pay.period, pay.max, createdAt, _id}` for sorting by pay. Each is justified by a measurement in [docs/metrics.md](../docs/metrics.md). Mongoose builds them at startup (`autoIndex`); set `MONGOOSE_AUTO_INDEX=false` to turn that off, as production deployments usually do before building indexes in a controlled step. The benchmark scripts are in `src/scripts/` (see its README).
+The Job model declares seven indexes (see `src/models/Job.js`): `postedBy`; a weighted text index; `{status, districtCode, createdAt, _id}`; `{status, locationKey, createdAt, _id}` (only for the old `?location=`, to be removed); `{status, skills, createdAt, _id}`; `{status, createdAt, _id}` for the unfiltered list; and `{status, pay.period, pay.max, createdAt, _id}` for sorting by pay. Each is justified by a measurement in [docs/metrics.md](../docs/metrics.md). Mongoose builds them at startup (`autoIndex`); set `MONGOOSE_AUTO_INDEX=false` to turn that off, as production deployments usually do before building indexes in a controlled step. The benchmark scripts are in `src/scripts/` (see its README).
 
 Applications. A laborer can apply to a job only once, because of a unique index on `(laborer, job)`; the second attempt gets a 409.
 
 | Method + URL | Body | Success | Errors |
 | --- | --- | --- | --- |
 | `POST /api/jobs/:jobId/applications` | `{ message? }` | 201 + application | 400 bad id, validation or closed job, 401, 403, 404 job, 409 already applied |
-| `GET /api/jobs/:jobId/applications` | | 200 + applications, each with `laborer` (name, skills, current location) | 400, 401, 403, 404 job |
-| `GET /api/laborers/:laborerId/applications` | | 200 + applications, each with `job` (title, location, status) and its company name | 400, 401, 403, 404 laborer |
+| `GET /api/jobs/:jobId/applications` | | 200 + applications, each with `laborer` (name, skills, district code, current location) | 400, 401, 403, 404 job |
+| `GET /api/laborers/:laborerId/applications` | | 200 + applications, each with `job` (title, district code, location, status) and its company name | 400, 401, 403, 404 laborer |
 | `PATCH /api/applications/:id` | `{ status }` | 200 + updated application | 400 if status is not `accepted` or `rejected`, 401, 403, 404 |
 | `DELETE /api/applications/:id` | | 204, no body | 400, 401, 403, 404 |
 
@@ -227,7 +231,7 @@ Profiles (`laborers` and `contractors` work the same way). The id is the profile
 | --- | --- | --- | --- |
 | `GET /api/laborers` | | 200 + array (admin) | 401, 403 |
 | `GET /api/laborers/:id` | | 200 + profile | 400, 401, 403, 404 |
-| `PATCH /api/laborers/:id` | any of `name, age, gender, contact, aadhaar, education, skills, currentLocation, language` | 200 + profile | 400, 401, 403, 404 |
+| `PATCH /api/laborers/:id` | any of `name, age, gender, contact, aadhaar, education, skills, districtCode, currentLocation, language` | 200 + profile | 400, 401, 403, 404 |
 | `DELETE /api/laborers/:id` | | 204, no body | 400, 401, 403, 404 |
 
 ```

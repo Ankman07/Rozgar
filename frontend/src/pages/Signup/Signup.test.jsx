@@ -1,7 +1,8 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { loadDistricts } from '../../utils/hooks/useDistricts';
 import Signup from './index';
 
 // As in the Login tests, the captcha widget is a button that "solves" it. It also records how often it is rendered.
@@ -61,11 +62,14 @@ const reachLastStep = async (user) => {
   await user.type(screen.getByLabelText('Aadhaar Number (12 digits)'), '123456789012');
   await user.selectOptions(screen.getByLabelText('Education Level'), 'primary');
   await next(user);
-  await user.type(screen.getByLabelText('Current Location'), 'Pune');
+  await user.selectOptions(screen.getByLabelText('State'), 'Maharashtra');
+  await user.selectOptions(screen.getByLabelText('District'), 'Pune');
+  await user.type(screen.getByLabelText('Area or landmark (optional)'), 'Hinjewadi');
   await user.selectOptions(screen.getByLabelText('Preferred Language'), 'english');
 };
 const submitButton = () => screen.getByRole('button', { name: 'Submit' });
 
+beforeAll(loadDistricts);
 beforeEach(() => {
   auth.register.mockReset();
   auth.user = null;
@@ -129,9 +133,30 @@ describe('Signup', () => {
       email: 'ravi@example.com',
       role: 'laborer',
       turnstileToken: 'captcha-token',
-      profile: expect.objectContaining({ name: 'Ravi Kumar', aadhaar: '123456789012', currentLocation: 'Pune' }),
+      profile: expect.objectContaining({ name: 'Ravi Kumar', aadhaar: '123456789012', districtCode: 490, currentLocation: 'Hinjewadi' }),
     });
     expect(await screen.findByText('DASHBOARD')).toBeInTheDocument();
+  });
+
+  it('needs a district but not an area, and shows a complaint about the district beside it', async () => {
+    auth.register.mockRejectedValue(
+      apiError('Validation failed', { status: 400, details: [{ field: 'profile.districtCode', message: 'Choose your district' }] })
+    );
+    const user = setup();
+    await reachLastStep(user);
+    await user.clear(screen.getByLabelText('Area or landmark (optional)'));
+    await user.click(screen.getByRole('button', { name: 'solve captcha' }));
+
+    await user.selectOptions(screen.getByLabelText('State'), 'Bihar'); // clears the district
+    await user.click(submitButton());
+    expect(auth.register).not.toHaveBeenCalled(); // the browser asks for the district first
+
+    await user.selectOptions(screen.getByLabelText('District'), 'Patna');
+    await user.click(submitButton());
+    expect(auth.register.mock.calls[0][0].profile).toMatchObject({ districtCode: 212, currentLocation: '' });
+    expect(await screen.findByText('Choose your district')).toBeInTheDocument();
+    expect(screen.getByLabelText('District')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('District')).toHaveValue('212');
   });
 
   it('shows the API\'s field errors next to their fields, and takes the user back to the step that has them', async () => {
@@ -200,7 +225,8 @@ describe('Signup', () => {
     await user.click(submitButton());
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Too many attempts. Try again in 45 seconds.');
-    expect(screen.getByLabelText('Current Location')).toHaveValue('Pune');
+    expect(screen.getByLabelText('District')).toHaveValue('490');
+    expect(screen.getByLabelText('Area or landmark (optional)')).toHaveValue('Hinjewadi');
     expect(auth.register).toHaveBeenCalledTimes(1); // no retry loop
   });
 
@@ -216,7 +242,9 @@ describe('Signup', () => {
     expect(screen.queryByRole('button', { name: 'solve captcha' })).not.toBeInTheDocument();
     await next(user);
 
-    await user.type(screen.getByLabelText('Operational Location'), 'Delhi');
+    expect(screen.getByLabelText('State')).toBeRequired();
+    expect(screen.getByLabelText('District')).toBeRequired();
+    await user.type(screen.getByLabelText('Area or landmark (optional)'), 'Okhla');
     expect(screen.getByRole('button', { name: 'solve captcha' })).toBeInTheDocument();
   });
 

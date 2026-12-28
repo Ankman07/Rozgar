@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DISTRICT_MESSAGE, isDistrictCode } from '../utils/districts.js';
 
 // Reusable field rules. They are exported on their own so they can be unit-tested without a database.
 
@@ -28,6 +29,10 @@ export const aadhaarSchema = z.string().trim().regex(/^\d{12}$/, 'Aadhaar must b
 // PAN: five letters, four digits, one letter, for example ABCDE1234F.
 // Uppercased before the check: a phone keyboard starts in lowercase, and the case carries no information.
 export const panSchema = z.string().trim().toUpperCase().regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, 'PAN must look like ABCDE1234F');
+
+// A district in a JSON body: a real number, not text, and one that is in the official list. The list holds only
+// whole numbers, so a decimal is refused by the same check.
+export const districtCodeSchema = z.number({ error: 'District must be a district code (a number)' }).refine(isDistrictCode, DISTRICT_MESSAGE);
 
 // Replaces a validated `aadhaar` with `aadhaarLast4`, so the full number never leaves the validation layer.
 export const toAadhaarLast4 = ({ aadhaar, ...rest }) => (aadhaar ? { ...rest, aadhaarLast4: aadhaar.slice(-4) } : rest);

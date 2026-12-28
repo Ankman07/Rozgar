@@ -23,7 +23,7 @@ const LIVE_SECTIONS = {
 // The dashboard for the logged-in user. The role comes from the login (ProtectedRoute lets only laborers
 // and contractors in), so there is no switching between roles.
 const Dashboard = () => {
-  const { user, profile } = useAuth();
+  const { user, profile, updateProfile } = useAuth();
   const { role } = user;
   const [searchParams] = useSearchParams();
   const [section, setSection] = useState(() => {
@@ -50,7 +50,7 @@ const Dashboard = () => {
         <div className={styles.content}>
           {/* key remounts the section so uncontrolled form fields reset when navigating */}
           {section === 'profile' ? (
-            <AccountSheet user={user} profile={profile} onJobs={() => setSection('jobs')} />
+            <AccountSheet user={user} profile={profile} onSaveProfile={updateProfile} onJobs={() => setSection('jobs')} />
           ) : LiveSection ? (
             <LiveSection />
           ) : (

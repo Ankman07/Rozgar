@@ -10,12 +10,18 @@ import { connectDatabase } from '../config/db.js';
 import Contractor from '../models/Contractor.js';
 import Job from '../models/Job.js';
 import { assertSeedAllowed, parseSeedCount } from '../utils/benchSafety.js';
+import { nearbyCodes } from '../utils/districts.js';
 import { isMainModule } from '../utils/safety.js';
 
 const SCRIPT = 'seedJobs';
 const BATCH_SIZE = 5000;
 const CONTRACTORS = 200;
 const SEED = 20240611; // fixed, so the same data is produced every time
+// Districts were added later, and have a random stream of their own. A generator gives its numbers in one fixed
+// order, so a single extra draw from the first stream would change every job after it, and the measurements in
+// docs/metrics.md from before districts could no longer be compared with new ones. Give the next new field its own
+// stream too.
+const DISTRICT_SEED = 20261226;
 
 // A small seeded pseudo-random generator (mulberry32), written inline so no library is needed.
 const makeRandom = (seed) => {
@@ -53,6 +59,15 @@ const CITIES = [
   'Kanpur', 'Nagpur', 'Indore', 'Thane', 'Bhopal', 'Visakhapatnam', 'Patna', 'Vadodara', 'Ghaziabad', 'Ludhiana', 'Agra',
   'Nashik', 'Faridabad', 'Meerut', 'Rajkot', 'Varanasi', 'Srinagar', 'Aurangabad', 'Dhanbad',
 ];
+
+// The main district of each city, as its LGD code.
+const CITY_DISTRICTS = {
+  Mumbai: 482, Delhi: 79, Bengaluru: 525, Hyderabad: 507, Ahmedabad: 438, Chennai: 568, Kolkata: 315, Pune: 490,
+  Jaipur: 102, Surat: 459, Lucknow: 162, Kanpur: 157, Nagpur: 484, Indore: 410, Thane: 497, Bhopal: 396,
+  Visakhapatnam: 520, Patna: 212, Vadodara: 461, Ghaziabad: 145, Ludhiana: 36, Agra: 118, Nashik: 487, Faridabad: 60,
+  Meerut: 169, Rajkot: 457, Varanasi: 187, Srinagar: 13, Aurangabad: 469, Dhanbad: 325,
+};
+const OWN_DISTRICT_SHARE = 0.6; // the rest go to a neighbour, so a nearby search has something extra to find
 
 const OPENINGS = [
   'We need an experienced {title} for a site in {city}.',
@@ -124,6 +139,31 @@ const makeJob = (random, contractorIds, now) => {
   };
 };
 
+const pickDistrict = (random, city) => {
+  const [own, ...neighbours] = nearbyCodes(CITY_DISTRICTS[city]);
+  return random() < OWN_DISTRICT_SHARE ? own : pick(random, neighbours);
+};
+
+// Everything random about the data, apart from the database, so a test can check it without one. The contractors
+// must be made first: they and the jobs draw from the same stream.
+export const createSeeder = () => {
+  const random = makeRandom(SEED);
+  const districtRandom = makeRandom(DISTRICT_SEED);
+  return {
+    contractors: () =>
+      Array.from({ length: CONTRACTORS }, (_, i) => ({
+        companyName: `Contractor ${String(i + 1).padStart(3, '0')} Constructions`,
+        businessType: pick(random, ['Construction', 'Manufacturing', 'Logistics', 'Hospitality', 'Maintenance']),
+        contactDetails: `contractor${i + 1}@example.com`,
+        operationalLocation: pick(random, CITIES),
+      })),
+    job: (contractorIds, now) => {
+      const job = makeJob(random, contractorIds, now);
+      return { ...job, districtCode: pickDistrict(districtRandom, job.location) };
+    },
+  };
+};
+
 const main = async () => {
   // The benchmark is about indexes, so none are built here: only the _id index exists after seeding.
   process.env.MONGOOSE_AUTO_INDEX ??= 'false';
@@ -143,17 +183,10 @@ const main = async () => {
       existingContractors: await Contractor.collection.countDocuments({}),
     });
 
-    const random = makeRandom(SEED);
+    const seeder = createSeeder();
     const started = performance.now();
 
-    const contractors = await Contractor.insertMany(
-      Array.from({ length: CONTRACTORS }, (_, i) => ({
-        companyName: `Contractor ${String(i + 1).padStart(3, '0')} Constructions`,
-        businessType: pick(random, ['Construction', 'Manufacturing', 'Logistics', 'Hospitality', 'Maintenance']),
-        contactDetails: `contractor${i + 1}@example.com`,
-        operationalLocation: pick(random, CITIES),
-      }))
-    );
+    const contractors = await Contractor.insertMany(seeder.contractors());
     const contractorIds = contractors.map((contractor) => contractor._id);
     console.log(`Inserted ${contractors.length} contractors`);
 
@@ -161,7 +194,7 @@ const main = async () => {
     let inserted = 0;
     for (let start = 0; start < jobCount; start += BATCH_SIZE) {
       const size = Math.min(BATCH_SIZE, jobCount - start);
-      const batch = Array.from({ length: size }, () => makeJob(random, contractorIds, now));
+      const batch = Array.from({ length: size }, () => seeder.job(contractorIds, now));
       await Job.insertMany(batch);
       inserted += size;
       console.log(`  jobs: ${inserted} / ${jobCount}`);

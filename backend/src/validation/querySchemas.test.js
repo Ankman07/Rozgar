@@ -66,6 +66,26 @@ test('period: only day or month', () => {
   assert.deepEqual(fieldsWithErrors({ period: 'year' }), ['period']);
 });
 
+test('district arrives as text and becomes a number; nearby becomes true or false', () => {
+  assert.deepEqual(parse({ district: '490', nearby: 'true' }).data, { page: 1, limit: 20, district: 490, nearby: true });
+  assert.equal(parse({ district: '490', nearby: 'false' }).data.nearby, false);
+  assert.deepEqual(parse({ district: '', nearby: '' }).data, { page: 1, limit: 20 });
+});
+
+test('district: a code that does not exist, a decimal, text or a repeated parameter is a 400', () => {
+  for (const district of ['999999', '490.5', 'pune', '0', ['490', '79']]) {
+    assert.deepEqual(fieldsWithErrors({ district }), ['district'], JSON.stringify(district));
+  }
+  assert.deepEqual(fieldsWithErrors({ district: '490', nearby: 'yes' }), ['nearby']);
+});
+
+test('nearby needs a district, and says so in words a person can act on', () => {
+  const result = parse({ nearby: 'true' });
+  assert.deepEqual(result.error.issues.map((issue) => [issue.path.join('.'), issue.message]), [['nearby', 'Choose a district first, then include the districts near it']]);
+  assert.deepEqual(fieldsWithErrors({ nearby: 'true' }, ownerJobsSchema), ['nearby']);
+  assert.equal(parse({ nearby: 'false' }).success, true); // the same as not asking for it
+});
+
 test('skill: one value or a list becomes a list, with at most 5', () => {
   assert.deepEqual(parse({ skill: 'welding' }).data.skill, ['welding']);
   assert.deepEqual(parse({ skill: ['welding', 'masonry'] }).data.skill, ['welding', 'masonry']);

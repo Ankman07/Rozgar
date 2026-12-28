@@ -2,9 +2,12 @@
 // Each scenario owns its synthetic API; no real identity, service or database is touched.
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
-import { expect, it, vi } from 'vitest';
+import { beforeAll, expect, it, vi } from 'vitest';
 import App from '../App';
 import { AuthProvider } from '../auth/AuthContext';
+import { loadDistricts } from '../utils/hooks/useDistricts';
+
+beforeAll(loadDistricts);
 
 vi.mock('../components/TurnstileWidget', async () => {
   const React = await import('react');
@@ -46,6 +49,11 @@ const json = (body, status = 200) =>
 const button = (name) => screen.getByRole('button', { name });
 const press = (name) => fireEvent.click(button(name));
 const write = (field, value) => fireEvent.change(document.getElementById(field), { target: { value } });
+// Official codes: state 27 is Maharashtra; district 490 is Pune and 484 is Nagpur.
+const chooseDistrict = (field, state, district) => {
+  write(field + '-state', state);
+  write(field, district);
+};
 function RouterProbe() {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
@@ -117,7 +125,8 @@ it('contractor: validates paired pay, creates, closes/reopens, and confirms dele
   expect(Object.fromEntries(load.query)).toMatchObject({ status: 'all', page: '1', limit: '10' });
   write('title', 'Fixture welder');
   write('description', 'Local fixture only');
-  write('location', 'Pune');
+  chooseDistrict('districtCode', '27', '490');
+  write('location', 'Hinjewadi');
   write('skills', 'welding, steel');
   write('payMin', '500');
   press(/Post Job/i);
@@ -127,14 +136,17 @@ it('contractor: validates paired pay, creates, closes/reopens, and confirms dele
   write('payPeriod', 'day');
   press(/Post Job/i);
   await screen.findByText('Job posted');
-  await within(screen.getByRole('heading', { name: /Your Job Listings/i }).parentElement).findByText('Fixture welder');
+  const listings = screen.getByRole('heading', { name: /Your Job Listings/i }).parentElement;
+  await within(listings).findByText('Fixture welder');
+  expect(listings).toHaveTextContent('Hinjewadi, Pune, Maharashtra');
   expect(events.find((e) => e.method === 'POST')).toMatchObject({
     loggedIn: true,
     body: {
       title: 'Fixture welder',
       description: 'Local fixture only',
       skills: ['welding', 'steel'],
-      location: 'Pune',
+      districtCode: 490,
+      location: 'Hinjewadi',
       pay: { min: 500, max: 850, period: 'day' },
     },
   });
@@ -169,6 +181,7 @@ it('contractor: prevents double posting and keeps a confirmed write separate fro
   await screen.findByText(/no jobs posted/i);
   write('title', 'Fixture welder');
   write('description', 'Local fixture only');
+  chooseDistrict('districtCode', '27', '490');
   const submit = button('Post Job');
   const form = submit.form;
   fireEvent.submit(form);
@@ -203,6 +216,7 @@ it('contractor: retains the draft and shows field errors if the write is rejecte
   await screen.findByText(/no jobs posted/i);
   write('title', 'A');
   write('description', 'Local fixture only');
+  chooseDistrict('districtCode', '27', '490');
   press('Post Job');
   expect(await screen.findByRole('alert')).toHaveTextContent('Title is too short');
   expect(screen.getByLabelText(/Job Title/)).toHaveValue('A');
@@ -304,12 +318,15 @@ it('public search: preserves repeated skills, filters with no login, pagination 
   await screen.findByText('Fixture page 1');
   press(/^next$/i);
   await screen.findByText('Fixture page 2');
-  write('location', 'Nagpur');
+  chooseDistrict('district', '27', '484');
   await screen.findByText('Fixture page 1');
   const filters = new URLSearchParams(screen.getByTestId('url').textContent.split('?')[1]);
   expect(filters.getAll('skill')).toEqual(['steel', 'welding']);
-  expect(filters.get('location')).toBe('Nagpur');
+  expect(filters.get('district')).toBe('484');
+  expect(filters.get('nearby')).toBe('true');
   expect(filters.has('page')).toBe(false);
+  // What the URL says is what the API is asked for.
+  expect(Object.fromEntries(events.at(-1).query)).toMatchObject({ q: 'welder', district: '484', nearby: 'true' });
 });
 
 it('contractor signup: uses two steps, preserves back navigation, and submits exactly the contractor profile after verification', async () => {
@@ -337,11 +354,13 @@ it('contractor signup: uses two steps, preserves back navigation, and submits ex
     write(field, value);
   expect(screen.queryByText('Finish fixture check')).not.toBeInTheDocument();
   press(/^Next$/i);
-  write('operationalLocation', 'Pune');
+  chooseDistrict('districtCode', '27', '490');
+  write('operationalLocation', 'Hinjewadi');
   press(/^Previous$/i);
   expect(document.getElementById('companyName')).toHaveValue('Fixture Foundry');
   press(/^Next$/i);
-  expect(document.getElementById('operationalLocation')).toHaveValue('Pune');
+  expect(document.getElementById('districtCode')).toHaveValue('490');
+  expect(document.getElementById('operationalLocation')).toHaveValue('Hinjewadi');
   expect(button(/^Submit$/i)).toBeDisabled();
   press(/Finish fixture check/i);
   press(/^Submit$/i);
@@ -350,16 +369,54 @@ it('contractor signup: uses two steps, preserves back navigation, and submits ex
   expect(req.body).toMatchObject({
     role: 'contractor',
     turnstileToken: 'synthetic-proof',
-    profile: { companyName: 'Fixture Foundry', operationalLocation: 'Pune' },
+    profile: { companyName: 'Fixture Foundry', districtCode: 490, operationalLocation: 'Hinjewadi' },
   });
   expect(Object.keys(req.body.profile).sort()).toEqual([
     'businessType',
     'companyName',
     'contactDetails',
+    'districtCode',
     'jobPosting',
     'operationalLocation',
     'pan',
   ]);
+});
+
+it.each([
+  ['contractor', '/api/contractors/contractor-profile', 'Fixture Foundry'],
+  ['laborer', '/api/laborers/laborer-profile', 'Fixture Worker'],
+])('%s account: asks once for a missing district, saves only that, and keeps the rest of the profile', async (role, path, name) => {
+  let writes = 0;
+  const events = open(role, '/dashboard', (e) => {
+    if (e.path === path && e.method === 'PATCH') {
+      writes += 1;
+      return writes === 1 ? json({ error: 'Please try again' }, 503) : json({ ...e.body, updatedAt: 'now' });
+    }
+    if (e.path === '/api/contractors/contractor-profile/jobs') return json(pageOf([]));
+  });
+  expect(await screen.findByRole('heading', { name: 'Add your district' })).toBeInTheDocument();
+  chooseDistrict('districtCode', '27', '490');
+  press('Save district');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Please try again');
+  expect(document.getElementById('districtCode')).toHaveValue('490');
+
+  press('Save district');
+  expect(await screen.findByText('District saved.')).toHaveAttribute('role', 'status');
+  expect(screen.queryByRole('heading', { name: 'Add your district' })).not.toBeInTheDocument();
+  const record = screen.getByRole('region', { name: 'Account details' });
+  expect(record).toHaveTextContent('Pune, Maharashtra');
+  expect(record).toHaveTextContent(name);
+  expect(screen.getByRole('heading', { name: 'Account details' })).toHaveFocus();
+  expect(events.filter((e) => e.method === 'PATCH').map((e) => [e.path, e.loggedIn, e.body])).toEqual([
+    [path, true, { districtCode: 490 }],
+    [path, true, { districtCode: 490 }],
+  ]);
+
+  if (role === 'contractor') {
+    fireEvent.click(screen.getByRole('button', { name: /Job Posting/i }));
+    await screen.findByText(/no jobs posted/i);
+    expect(document.getElementById('districtCode')).toHaveValue('490'); // the new listing starts from it
+  }
 });
 
 it('notifications: authenticated demo can clear and simulate an alert without sending an external request', async () => {

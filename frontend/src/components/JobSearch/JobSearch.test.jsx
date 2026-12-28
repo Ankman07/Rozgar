@@ -1,7 +1,8 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { loadDistricts } from '../../utils/hooks/useDistricts';
 import JobSearch from './index';
 
 // The API module is replaced by a fake whose answers the test controls one at a time. Like a real fetch, a request
@@ -35,10 +36,23 @@ const setup = (url = '/jobs') => {
   render(
     <MemoryRouter initialEntries={[url]}>
       <JobSearch />
+      <Address />
     </MemoryRouter>
   );
   return user;
 };
+// The address bar, and the browser's back button.
+const Address = () => {
+  const navigate = useNavigate();
+  return <button onClick={() => navigate(-1)}>back from {useLocation().search}</button>;
+};
+const address = () => new URLSearchParams(screen.getByText(/^back from/).textContent.replace('back from ', ''));
+const stateSelect = () => screen.getByLabelText('State:');
+const districtSelect = () => screen.getByLabelText('District:');
+const nearbyBox = () => screen.getByRole('checkbox', { name: 'Include nearby districts' });
+
+// The list is loaded before any test, so that no test depends on when it arrives (DistrictPicker's tests cover that).
+beforeAll(loadDistricts);
 
 beforeEach(() => {
   api.requests.length = 0;
@@ -76,13 +90,13 @@ describe('JobSearch', () => {
     expect(noFacts.queryByRole('list', { name: 'Skills' })).not.toBeInTheDocument();
   });
 
-  it('a trade shortcut keeps a pending location and sends one new search', async () => {
-    const user = setup('/jobs?page=3');
+  it('a trade shortcut keeps the district and a skill still being typed, and sends one new search', async () => {
+    const user = setup('/jobs?page=3&district=484&nearby=true');
     await act(async () => api.requests[0].resolve(page()));
-    await user.type(screen.getByLabelText('Location:'), 'Nagpur');
+    await user.type(screen.getByLabelText(/^Skills/), 'steel fixing');
     await user.click(screen.getByRole('button', { name: 'Welding' }));
     expect(api.requests).toHaveLength(2);
-    expect(api.requests.at(-1).params).toMatchObject({ q: 'welder', location: 'Nagpur', page: null });
+    expect(api.requests.at(-1).params).toMatchObject({ q: 'welder', skill: ['steel fixing'], district: '484', nearby: 'true', page: null });
     await settle(400);
     expect(api.requests).toHaveLength(2);
   });
@@ -95,8 +109,16 @@ describe('JobSearch', () => {
     await user.click(screen.getByRole('button', { name: /clear all filters/i }));
     expect(screen.getByRole('heading', { name: 'Job listings' })).toHaveFocus();
     expect(screen.getByLabelText('Search:')).toHaveValue('');
-    expect(screen.getByLabelText('Location:')).toHaveValue('');
+    expect(screen.queryByRole('button', { name: /remove location filter/i })).not.toBeInTheDocument();
     expect(api.requests.at(-1).params).toMatchObject({ q: null, location: null });
+  });
+
+  it('an old ?location= link still searches, and shows a chip that removes it', async () => {
+    const user = setup('/jobs?location=pune');
+    expect(api.requests[0].params).toMatchObject({ location: 'pune', district: null, nearby: null });
+    await user.click(screen.getByRole('button', { name: 'Remove location filter: pune' }));
+    expect(api.requests.at(-1).params.location).toBeNull();
+    expect(address().toString()).toBe('');
   });
 
   it('offers a manual recovery for a failed search and never retries without a click', async () => {
@@ -204,6 +226,114 @@ describe('JobSearch', () => {
     expect(api.requests).toHaveLength(2);
     await act(async () => api.requests[1].resolve(page('Back again')));
     expect(screen.getByText('Back again')).toBeInTheDocument();
+  });
+
+  describe('district', () => {
+    const PUNE = 490;
+    const SATARA = 494;
+    const inPlaces = (...places) => {
+      const result = page(...places.map((place, i) => `Job ${i + 1}`));
+      places.forEach((place, i) => Object.assign(result.data[i], { location: undefined }, place));
+      return result;
+    };
+    const card = (title) => within(screen.getByText(title).closest('li'));
+
+    it('choosing a district searches it with nearby switched on, from page 1, and replaces an old text location', async () => {
+      const user = setup('/jobs?page=3&location=pune&q=welder');
+      expect(nearbyBox()).toBeDisabled();
+      await user.selectOptions(stateSelect(), 'Maharashtra');
+      expect(api.requests).toHaveLength(1); // a state alone is not a search
+      await user.selectOptions(districtSelect(), 'Pune');
+
+      expect(api.requests).toHaveLength(2);
+      expect(api.requests[1].params).toMatchObject({ q: 'welder', district: '490', nearby: 'true', location: null, page: null });
+      expect(Object.fromEntries(address())).toEqual({ q: 'welder', district: '490', nearby: 'true' });
+      expect(nearbyBox()).toBeChecked();
+    });
+
+    it('a shared link fills in the form, and the checkbox turns nearby off and on', async () => {
+      const user = setup('/jobs?district=490&nearby=true');
+      expect(stateSelect()).toHaveDisplayValue('Maharashtra');
+      expect(districtSelect()).toHaveDisplayValue('Pune');
+      await user.click(nearbyBox());
+      expect(Object.fromEntries(address())).toEqual({ district: '490' });
+      expect(nearbyBox()).not.toBeChecked();
+      await user.click(nearbyBox());
+      expect(api.requests.at(-1).params).toMatchObject({ district: '490', nearby: 'true' });
+    });
+
+    it('going back to a page with another district shows that district in the form', async () => {
+      const user = setup('/jobs?district=490');
+      await act(async () => api.requests[0].resolve({ ...page('A'), total: 40, totalPages: 2 }));
+      await user.click(screen.getByRole('button', { name: 'Next' })); // a page change adds to the history
+      await user.selectOptions(districtSelect(), 'Satara');
+      expect(districtSelect()).toHaveValue(String(SATARA));
+      await user.click(screen.getByText(/^back from/));
+      expect(districtSelect()).toHaveValue(String(PUNE));
+      expect(nearbyBox()).not.toBeChecked();
+    });
+
+    it('changing the state drops the district and nearby together', async () => {
+      const user = setup('/jobs?district=490&nearby=true&q=cook');
+      await user.selectOptions(stateSelect(), 'Bihar');
+      expect(Object.fromEntries(address())).toEqual({ q: 'cook' });
+      expect(stateSelect()).toHaveDisplayValue('Bihar');
+    });
+
+    it('is one chip, and removing it removes both parts and empties the form', async () => {
+      const user = setup('/jobs?district=490&nearby=true&q=cook');
+      const chips = screen.getByRole('group', { name: 'Applied filters' });
+      expect(within(chips).getAllByRole('button', { name: /^remove/i }).map((chip) => chip.getAttribute('aria-label'))).toEqual([
+        'Remove search filter: cook',
+        'Remove district filter: Pune, Maharashtra and nearby districts',
+      ]);
+      await user.click(screen.getByRole('button', { name: /remove district filter/i }));
+      expect(Object.fromEntries(address())).toEqual({ q: 'cook' });
+      expect(stateSelect()).toHaveValue('');
+      expect(districtSelect()).toHaveValue('');
+      expect(screen.getByRole('heading', { name: 'Job listings' })).toHaveFocus();
+    });
+
+    it('names just the district when nearby is off, and still offers to remove a code it does not know', () => {
+      setup('/jobs?district=490');
+      expect(screen.getByRole('button', { name: 'Remove district filter: Pune, Maharashtra' })).toBeInTheDocument();
+      cleanup();
+      setup('/jobs?district=nowhere');
+      expect(screen.getByRole('button', { name: 'Remove district filter: code nowhere' })).toBeInTheDocument();
+    });
+
+    it('shows places in words, and on a nearby search says which jobs are in the chosen district', async () => {
+      setup('/jobs?district=490&nearby=true');
+      const result = inPlaces({ districtCode: PUNE, location: 'Hinjewadi' }, { districtCode: SATARA });
+      await act(async () => api.requests[0].resolve(result));
+      expect(card('Job 1').getByText('Hinjewadi, Pune, Maharashtra')).toBeInTheDocument();
+      expect(card('Job 1').getByText('In your district')).toBeInTheDocument();
+      expect(card('Job 2').getByText('Satara, Maharashtra')).toBeInTheDocument();
+      expect(card('Job 2').getByText('Nearby district')).toBeInTheDocument();
+      expect(document.body).not.toHaveTextContent(/\bkm\b|kilomet/i); // centre-to-centre distances would mislead
+    });
+
+    it('does not mark cards on a search that is not about nearby', async () => {
+      setup('/jobs?district=490');
+      await act(async () => api.requests[0].resolve(inPlaces({ districtCode: PUNE })));
+      expect(card('Job 1').getByText('Pune, Maharashtra')).toBeInTheDocument();
+      expect(screen.queryByText('In your district')).not.toBeInTheDocument();
+    });
+
+    it('an empty search in one district offers the nearby ones, and an empty nearby search offers every district', async () => {
+      const user = setup('/jobs?district=490&q=cook');
+      await act(async () => api.requests[0].resolve(page()));
+      await user.click(screen.getByRole('button', { name: 'Include nearby districts' }));
+      expect(api.requests[1].params).toMatchObject({ q: 'cook', district: '490', nearby: 'true' });
+
+      await act(async () => api.requests[1].resolve(page()));
+      expect(screen.queryByRole('button', { name: 'Include nearby districts' })).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Search all districts' }));
+      expect(api.requests[2].params).toMatchObject({ q: 'cook', district: null, nearby: null });
+
+      await act(async () => api.requests[2].resolve(page()));
+      expect(screen.queryByRole('button', { name: 'Search all districts' })).not.toBeInTheDocument();
+    });
   });
 
   it('says so when nothing matches, and does not look like an error', async () => {

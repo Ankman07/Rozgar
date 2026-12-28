@@ -3,6 +3,7 @@ import Application from './Application.js';
 import Job from './Job.js';
 import User from './User.js';
 import { registerCacheInvalidation } from '../cache/invalidate.js';
+import { DISTRICT_MESSAGE, isDistrictCode } from '../utils/districts.js';
 
 const contractorSchema = new mongoose.Schema(
   {
@@ -12,7 +13,8 @@ const contractorSchema = new mongoose.Schema(
     // select: false excludes PAN from every query unless it is asked for with .select('+pan').
     pan: { type: String, trim: true, select: false },
     jobPosting: { type: String, trim: true },
-    operationalLocation: { type: String, trim: true },
+    districtCode: { type: Number, validate: { validator: isDistrictCode, message: DISTRICT_MESSAGE } }, // official district code
+    operationalLocation: { type: String, trim: true }, // optional area or landmark, for display only
   },
   { timestamps: true }
 );

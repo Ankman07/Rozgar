@@ -47,6 +47,31 @@ test('different searches give different keys', () => {
   assert.equal(keys.size, 14);
 });
 
+// The parameter list in canonicalJobParams is written by hand. A parameter the search uses but the key leaves out
+// makes two different searches share one entry, and people are shown another place's jobs.
+test('a search in another district, or with nearby on instead of off, has another key', () => {
+  const keys = new Set([
+    key({}),
+    key({ district: 490 }),
+    key({ district: 212 }),
+    key({ district: 490, nearby: true }),
+    key({ district: 212, nearby: true }),
+  ]);
+  assert.equal(keys.size, 5);
+});
+
+test('the same district search has one key, whatever the parameter order, and nearby=false is the same as no nearby', () => {
+  assert.equal(key({ district: 490, nearby: true, q: 'welder' }), key({ q: 'welder', nearby: true, district: 490 }));
+  assert.equal(key({ district: 490, nearby: false }), key({ district: 490 }));
+  assert.deepEqual(canonicalJobParams({ nearby: true, district: 490 }), { page: 1, limit: 20, sort: 'newest', district: 490, nearby: true });
+});
+
+test('a district the search ignores is ignored by the key too, and nearby alone changes nothing', () => {
+  assert.equal(key({ district: 999999 }), key({}));
+  assert.equal(key({ district: { $gt: 0 } }), key({}));
+  assert.equal(key({ nearby: true }), key({}));
+});
+
 test('the version is part of the key, so a new version reaches nothing old', () => {
   assert.notEqual(key({ q: 'x' }, 1), key({ q: 'x' }, 2));
   assert.ok(key({ q: 'x' }, 1).startsWith('rozgar:jobs:list:v1:'));

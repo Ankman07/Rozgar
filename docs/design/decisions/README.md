@@ -70,5 +70,8 @@ What gets easier, what gets harder, what we must remember later.
 | [046 Share a visual system, not a new marketplace implementation](046-redesign-without-changing-marketplace-contracts.md) | accepted (presentation; replacement logo review pending) |
 | [050 Workers must be 18 or older](050-minimum-age-18.md) | accepted |
 | [051 The rotating trade pictures get a visible pause button](051-visible-pause-for-rotating-pictures.md) | accepted |
+| [052 A place is an official district code, not free text](052-district-codes-instead-of-free-text.md) | accepted |
+| [053 "Nearby" is a list worked out in advance, not a distance query](053-precomputed-neighbours-instead-of-geonear.md) | accepted |
+| [054 Expand, then contract, for a field two deployed apps share](054-expand-then-contract-for-shared-fields.md) | accepted |
 
-Records 001 and 002 were written after the fact from existing code. Records 003 to 007 were written with the Phase 2 code, 008 to 014 with the Phase 3 code, 015 to 020 with the Phase 4 code, 021 to 026 with the Phase 5 code, 027 to 031 with the Phase 6 code, 032 to 037 with the Phase 7 code, and 038 to 045 with the Phase 8 (Part A) code.
+Records 001 and 002 were written after the fact from existing code. Records 003 to 007 were written with the Phase 2 code, 008 to 014 with the Phase 3 code, 015 to 020 with the Phase 4 code, 021 to 026 with the Phase 5 code, 027 to 031 with the Phase 6 code, 032 to 037 with the Phase 7 code, 038 to 045 with the Phase 8 (Part A) code, and 052 to 054 with the Phase L1 code.

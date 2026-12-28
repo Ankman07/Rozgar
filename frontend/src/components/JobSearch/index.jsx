@@ -1,10 +1,13 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import Button from '../Button';
+import DistrictPicker from '../DistrictPicker';
 import Inputs from '../Inputs';
 import { jobs as jobsApi } from '../../services/api';
+import { placeName } from '../../utils/helpers/districts';
 import { formatPay, splitSkills } from '../../utils/helpers/jobs';
 import { useCountdown } from '../../utils/hooks/useCountdown';
+import { useDistricts } from '../../utils/hooks/useDistricts';
 import { ActiveFilters, TradeShortcuts } from './SearchTools';
 import styles from './jobSearch.module.css';
 import desk from './searchDesk.module.css';
@@ -19,7 +22,7 @@ const PERIODS = [
 // The text fields that are debounced, and how each one is written in the URL.
 const readText = (searchParams) => ({
   q: searchParams.get('q') ?? '',
-  location: searchParams.get('location') ?? '',
+  location: searchParams.get('location') ?? '', // old links only: it can be removed as a chip, but not typed any more
   skill: searchParams.getAll('skill').join(', '), // ?skill=welding&skill=masonry <-> "welding, masonry"
   minPay: searchParams.get('minPay') ?? '',
   maxPay: searchParams.get('maxPay') ?? '',
@@ -35,13 +38,18 @@ const normalizeText = (draft) => ({
 });
 
 // Searches the jobs and shows one page of results. Public: no login is needed to look.
-// The whole search lives in the URL (?q=welder&location=pune&page=3), so it survives a reload and can be shared.
+// The whole search lives in the URL (?q=welder&district=490&nearby=true&page=3), so it survives a reload and can be
+// shared.
 // `renderAction(job)` adds a button or link to each result, for example "Apply".
 const JobSearch = ({ renderAction }) => {
   const resultsId = useId();
   const resultsHeading = useRef(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const urlText = readText(searchParams);
+  const { index: districts, failed: districtsFailed } = useDistricts();
+  const districtText = searchParams.get('district') ?? '';
+  const district = Number(districtText) || '';
+  const nearby = searchParams.get('nearby') === 'true';
   const period = searchParams.get('period') ?? '';
   const sort = searchParams.get('sort') ?? '';
   const page = Number(searchParams.get('page')) || 1;
@@ -70,6 +78,8 @@ const JobSearch = ({ renderAction }) => {
       next.delete(key);
       for (const item of [].concat(value)) if (item !== '' && item !== undefined && item !== null) next.append(key, item);
     }
+    // "Nearby" is relative to a district, so it goes away with it.
+    if (!next.get('district')) next.delete('nearby');
     // Two sorts only make sense with their partner field. Without a keyword there is nothing to rank by,
     // and "highest pay" is only comparable within one period.
     if (!next.get('q') && next.get('sort') === 'relevance') next.delete('sort');
@@ -108,6 +118,8 @@ const JobSearch = ({ renderAction }) => {
       .search(
         {
           q: searchParams.get('q'),
+          district: searchParams.get('district'),
+          nearby: searchParams.get('nearby'),
           location: searchParams.get('location'),
           skill: searchParams.getAll('skill'),
           minPay: searchParams.get('minPay'),
@@ -148,6 +160,23 @@ const JobSearch = ({ renderAction }) => {
     update({ ...text, skill: splitSkills(text.skill), ...extras });
   };
 
+  // Nearby starts switched on: jobs next door are usually worth seeing, and one click turns it off. An old text
+  // location would still narrow the search although its box is gone, so choosing a district replaces it.
+  const chooseDistrict = (code) => editFilter({ location: '' }, { district: code, nearby: code ? 'true' : '' });
+  // For a control that disappears when it is used: the keyboard focus it held moves to the results.
+  const editAndFocusResults = (fields, extras) => {
+    editFilter(fields, extras);
+    resultsHeading.current?.focus({ preventScroll: true });
+  };
+  // A code without a name (an edited link, or the list did not load) still gets a chip, so that it can be removed.
+  const noName = districts || districtsFailed ? `code ${districtText}` : '…';
+  const districtName = districtText && (placeName(districts, district) || noName);
+  const place = districtName && (nearby ? `${districtName} and nearby districts` : districtName);
+  const placeOf = (job) => placeName(districts, job.districtCode, job.location);
+  // In words, never in kilometres: only the distance between two district centres is known, and a number would look
+  // more exact than that.
+  const nearOf = (job) => district && nearby && (job.districtCode === district ? 'In your district' : 'Nearby district');
+
   const jobs = result?.data ?? [];
   const pastEnd = result && result.data.length === 0 && result.total > 0;
   const activeRefinements = [draft.skill, draft.minPay, draft.maxPay, period, sort].filter(Boolean).length;
@@ -165,7 +194,17 @@ const JobSearch = ({ renderAction }) => {
           </div>
           <div className={styles.primaryFields}>
             <Inputs label="Search:" id="q" type="search" placeholder="e.g. welder" value={draft.q} onChange={onText} />
-            <Inputs label="Location:" id="location" type="text" placeholder="e.g. Pune" value={draft.location} onChange={onText} />
+            <DistrictPicker id="district" stateLabel="State:" districtLabel="District:" value={district} onChange={chooseDistrict} />
+            <label className={styles.check}>
+              <input
+                type="checkbox"
+                name="nearby"
+                checked={nearby}
+                disabled={!district}
+                onChange={(e) => editFilter({}, { nearby: e.target.checked ? 'true' : '' })}
+              />
+              Include nearby districts
+            </label>
           </div>
           <TradeShortcuts onSelect={(keyword) => editFilter({ q: keyword })} />
           <details open={expanded} onToggle={(event) => setExpanded(event.currentTarget.open)} className={styles.refine}>
@@ -213,11 +252,7 @@ const JobSearch = ({ renderAction }) => {
               </div>
             </div>
           </header>
-          <ActiveFilters text={urlText} period={period} sort={sort} onEdit={(fields, extras) => {
-            editFilter(fields, extras);
-            // The chip that held keyboard focus disappears. Anchor that focus in the updated results.
-            resultsHeading.current?.focus({ preventScroll: true });
-          }} />
+          <ActiveFilters text={urlText} place={place} period={period} sort={sort} onEdit={editAndFocusResults} />
 
           {error && (
             <p role="alert" className={styles.error}>
@@ -239,9 +274,14 @@ const JobSearch = ({ renderAction }) => {
             <div className={desk.empty}>
               <span className={desk.emptyIcon} aria-hidden="true" />
               <strong>No jobs match your search.</strong>
-              <p>{Object.values(urlText).some(Boolean) || period || sort
+              <p>{Object.values(urlText).some(Boolean) || district || period || sort
                 ? 'Try a different trade, broaden the location, or remove a filter.'
                 : 'New openings will appear here when contractors post them.'}</p>
+              {district && (
+                <Button small variant="secondary" onClick={() => editAndFocusResults({}, nearby ? { district: '', nearby: '' } : { nearby: 'true' })}>
+                  {nearby ? 'Search all districts' : 'Include nearby districts'}
+                </Button>
+              )}
             </div>
           )}
           {settled && pastEnd && (
@@ -256,10 +296,16 @@ const JobSearch = ({ renderAction }) => {
                 <div className={styles.cardBody}>
                   {job.postedBy?.companyName && <div className={styles.company}>{job.postedBy.companyName}</div>}
                   <strong className={styles.title}>{job.title}</strong>
-                  {(job.location || job.pay) && (
+                  {(placeOf(job) || nearOf(job) || job.pay) && (
                     <dl className={styles.facts}>
                       {job.pay && <div className={styles.pay}><dt>Pay</dt><dd><span>₹</span>{formatPay(job.pay)}</dd></div>}
-                      {job.location && <div><dt>Location</dt><dd>{job.location}</dd></div>}
+                      {(placeOf(job) || nearOf(job)) && (
+                        <div>
+                          <dt>Location</dt>
+                          {placeOf(job) && <dd>{placeOf(job)}</dd>}
+                          {nearOf(job) && <dd className={styles.near}>{nearOf(job)}</dd>}
+                        </div>
+                      )}
                     </dl>
                   )}
                   <div className={styles.description}>{job.description}</div>

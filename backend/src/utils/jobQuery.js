@@ -1,3 +1,4 @@
+import { isDistrictCode, nearbyCodes } from './districts.js';
 import { normalizeLocation, normalizeSkill } from './jobFields.js';
 
 export const SORTS = ['newest', 'relevance', 'payHigh'];
@@ -15,13 +16,20 @@ export const resolveSortName = ({ q, period, sort }) => {
   return sortName;
 };
 
+// The district part of a search, or null when no district was chosen. `nearby` means nothing without a district.
+// The cache key uses this too: if the query and the key ever disagreed about which districts a search covers,
+// people would be shown another district's jobs.
+export const resolveDistrict = ({ district, nearby }) => (isDistrictCode(district) ? { district, nearby: nearby === true } : null);
+
 // Builds the MongoDB filter, sort and projection for a job search. Pure: no database access, so every rule
 // can be unit-tested. Nothing here builds a regular expression from user input: location and skills are
 // compared with exact matches on normalized values, and keywords go to a text index.
 //
 // params (already validated by zod at the API, but handled defensively here too):
 //   q        keyword search, matched by the text index
-//   location exact match on locationKey (after normalizing the same way as the stored value)
+//   district an official district code: only that district
+//   nearby   true: the district and its neighbours, from a list worked out in advance (utils/districts.js)
+//   location the old free-text place: exact match on locationKey (normalized the same way as the stored value)
 //   skill    one skill or a list; a list means "the job needs ALL of these"
 //   minPay, maxPay, period   pay filter (see below)
 //   sort     'newest' (default), 'relevance' (needs q), 'payHigh' (needs period)
@@ -40,6 +48,9 @@ export const buildJobQuery = (params = {}, { isOwner = false } = {}) => {
 
   const q = typeof params.q === 'string' ? params.q.trim().slice(0, MAX_QUERY_LENGTH) : '';
   if (q) filter.$text = { $search: q };
+
+  const place = resolveDistrict(params);
+  if (place) filter.districtCode = place.nearby ? { $in: nearbyCodes(place.district) } : place.district;
 
   const locationKey = typeof params.location === 'string' ? normalizeLocation(params.location) : '';
   if (locationKey) filter.locationKey = locationKey;

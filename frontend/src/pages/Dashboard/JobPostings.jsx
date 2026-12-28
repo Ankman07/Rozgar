@@ -1,15 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import Button from '../../components/Button';
+import DistrictPicker from '../../components/DistrictPicker';
 import Inputs from '../../components/Inputs';
 import { contractorJobs, jobs as jobsApi } from '../../services/api';
+import { placeName } from '../../utils/helpers/districts';
 import { formatPay, splitSkills } from '../../utils/helpers/jobs';
+import { useDistricts } from '../../utils/hooks/useDistricts';
 import ListingProof from './ListingProof';
 import proofStyles from './listingProof.module.css';
 import styles from './dashboard.module.css';
 import transactionStyles from './transaction.module.css';
 
 const EMPTY_FORM = { title: '', description: '', skills: '', payMin: '', payMax: '', payPeriod: 'day', location: '' };
+// Most jobs are where the contractor works, so a new listing starts with the contractor's own district.
+const newForm = (profile) => ({ ...EMPTY_FORM, districtCode: profile?.districtCode ?? '' });
 const PAGE_SIZE = 10;
 
 const PAY_PERIODS = [
@@ -29,7 +34,10 @@ const JobPostings = () => {
   const { user, profile } = useAuth();
   const [jobs, setJobs] = useState([]);
   const [paging, setPaging] = useState({ page: 1, totalPages: 0, total: 0 });
-  const [form, setForm] = useState(EMPTY_FORM);
+  const { index: districts } = useDistricts();
+  // A posted job and the draft in the form both have these two fields, so both are shown the same way.
+  const placeOf = ({ districtCode, location }) => placeName(districts, districtCode, location);
+  const [form, setForm] = useState(() => newForm(profile));
   const [fieldErrors, setFieldErrors] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -78,21 +86,28 @@ const JobPostings = () => {
     }
   };
 
-  const onChange = (e) => {
-    setForm({ ...form, [e.target.name]: e.target.value });
-    if (fieldErrors[e.target.name]) setFieldErrors({ ...fieldErrors, [e.target.name]: undefined });
+  const setField = (name, value) => {
+    setForm({ ...form, [name]: value });
+    if (fieldErrors[name]) setFieldErrors({ ...fieldErrors, [name]: undefined });
   };
+  const onChange = (e) => setField(e.target.name, e.target.value);
 
-  // Builds the request body: skills as a list, pay as numbers. Returns null (and sets errors) if pay is half filled.
+  // Builds the request body: skills as a list, pay as numbers. Returns null (and sets errors) if pay is half filled
+  // or there is no district.
   const toPayload = () => {
-    const payload = { title: form.title, description: form.description, location: form.location };
+    const payload = { title: form.title, description: form.description, districtCode: form.districtCode, location: form.location };
     const skills = splitSkills(form.skills);
     if (skills.length > 0) payload.skills = skills;
 
     const hasMin = form.payMin !== '';
     const hasMax = form.payMax !== '';
-    if (hasMin !== hasMax) {
-      setFieldErrors({ [hasMin ? 'payMax' : 'payMin']: 'Enter both a minimum and a maximum, or leave both empty' });
+    const errors = {};
+    if (hasMin !== hasMax) errors[hasMin ? 'payMax' : 'payMin'] = 'Enter both a minimum and a maximum, or leave both empty';
+    // The browser already asks for this, except when the list did not load. A job without a district would be posted
+    // but never found by a place search, and there is no screen to add it later, so it is refused here.
+    if (form.districtCode === '') errors.districtCode = 'Choose the district where the work is';
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
       return null;
     }
     if (hasMin) payload.pay = { min: Number(form.payMin), max: Number(form.payMax), period: form.payPeriod };
@@ -128,7 +143,7 @@ const JobPostings = () => {
     try {
       const created = await jobsApi.create(payload);
       setPostedTitle(created?.title || payload.title);
-      setForm(EMPTY_FORM);
+      setForm(newForm(profile));
       void refreshListings();
     } catch (err) {
       if (err.details?.length) {
@@ -201,9 +216,25 @@ const JobPostings = () => {
             onChange={onChange}
             error={fieldErrors.payPeriod}
           />
-          <Inputs label="Location:" id="location" type="text" value={form.location} onChange={onChange} error={fieldErrors.location} />
+          <DistrictPicker
+            stateLabel="State:"
+            districtLabel="District:"
+            value={form.districtCode}
+            onChange={(code) => setField('districtCode', code)}
+            error={fieldErrors.districtCode}
+            required
+          />
+          <Inputs
+            label="Area or landmark (optional):"
+            id="location"
+            type="text"
+            placeholder="e.g. Hinjewadi"
+            value={form.location}
+            onChange={onChange}
+            error={fieldErrors.location}
+          />
           </fieldset>
-          <ListingProof draft={form} company={profile?.companyName} />
+          <ListingProof draft={form} place={placeOf(form)} company={profile?.companyName} />
           <div className={proofStyles.publish}>
             {submitError && <p role="alert" className={styles.error}>{submitError}</p>}
             <Button type="submit" disabled={posting}>{posting ? 'Posting…' : 'Post Job'}</Button>
@@ -240,7 +271,7 @@ const JobPostings = () => {
                 <span className={job.status === 'closed' ? styles.closed : undefined}>
                   <strong>{job.title}</strong>
                   {job.postedBy?.companyName && ` - ${job.postedBy.companyName}`}
-                  {job.location && ` - ${job.location}`}
+                  {placeOf(job) && ` - ${placeOf(job)}`}
                   {job.pay && ` (₹${formatPay(job.pay)})`}
                   {job.status === 'closed' && ' [closed]'}
                 </span>

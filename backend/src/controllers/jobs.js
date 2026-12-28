@@ -6,7 +6,7 @@ import { buildJobQuery } from '../utils/jobQuery.js';
 import { pageEnvelope, parsePagination } from '../utils/paginate.js';
 
 // The fields of a contractor that are safe to show next to a job. PAN and contact details stay private.
-export const CONTRACTOR_PUBLIC_FIELDS = 'companyName operationalLocation';
+export const CONTRACTOR_PUBLIC_FIELDS = 'companyName districtCode operationalLocation';
 
 // Runs one page of a job search and returns { data, page, limit, total, totalPages }.
 // `params` were validated by validateQuery (see validation/querySchemas.js).
@@ -30,7 +30,7 @@ const runSearch = async (params, { isOwner, extraFilter = {} }) => {
   return pageEnvelope(data, total, pagination);
 };
 
-// GET /api/jobs?q=&location=&skill=&minPay=&maxPay=&period=&sort=&page=&limit=
+// GET /api/jobs?q=&district=&nearby=&location=&skill=&minPay=&maxPay=&period=&sort=&page=&limit=
 // Public: open jobs only, with only the public contractor fields. This is the one endpoint that is cached.
 //
 // It is safe to cache because the answer is the same for everyone: it depends only on the validated query

@@ -16,7 +16,8 @@ function payOnProof({ payMin, payMax, payPeriod }) {
 
 // A second view of the current form, not another store for it. Native disclosure
 // keeps the mobile form compact and gives keyboard users the same preview.
-export default function ListingProof({ draft, company }) {
+// `place` is the district and area as they will be shown on the listing.
+export default function ListingProof({ draft, place, company }) {
   const [open, setOpen] = useState(() => window.matchMedia?.(wide).matches ?? false);
   useEffect(() => {
     const media = window.matchMedia?.(wide);
@@ -45,7 +46,7 @@ export default function ListingProof({ draft, company }) {
         {description || 'Your description will appear here as you write.'}
       </p>
       <dl className={styles.facts}>
-        <div><dt>Location</dt><dd>{draft.location.trim() || 'Not specified'}</dd></div>
+        <div><dt>Location</dt><dd>{place || 'Not specified'}</dd></div>
         <div><dt>Pay (₹)</dt><dd>{payOnProof(draft)}</dd></div>
       </dl>
       {skills.length > 0 && <div className={styles.skills}><p>Skills</p><ul>

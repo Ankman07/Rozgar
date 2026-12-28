@@ -3,6 +3,9 @@
 //   ALLOW_DESTRUCTIVE_SCRIPTS=true node --env-file=.env src/scripts/createJobIndexes.js
 // with MONGODB_URI=mongodb://localhost:27017/rozgar_bench_dev  (see src/scripts/README.md).
 //
+// SKIP_INDEX=<name> leaves one index out. That is how a new index is measured fairly: "before" is the database with
+// every other index, not one with none. Run it again without SKIP_INDEX to add the missing one.
+//
 // With LANGUAGE_TEST=true it does something else instead: it copies a sample of jobs into two scratch
 // collections (jobs_lang_english and jobs_lang_none), builds a text index with each language on them, and
 // prints how a few searches behave. It never touches the jobs collection and refuses to run if a scratch
@@ -17,9 +20,13 @@ const SCRIPT = 'createJobIndexes';
 
 const buildIndexes = async () => {
   const collection = Job.collection;
-  console.log(`Building ${Job.schema.indexes().length} indexes on ${collection.collectionName}...`);
+  const skip = process.env.SKIP_INDEX;
+  const wanted = Job.schema.indexes().filter(([, options]) => !skip || options.name !== skip);
+  // A misspelled name would silently build everything, and the "before" numbers would really be "after" numbers.
+  if (skip && wanted.length === Job.schema.indexes().length) throw new Error(`SKIP_INDEX: the Job model has no index named "${skip}". Nothing was changed.`);
+  console.log(`Building ${wanted.length} indexes on ${collection.collectionName}${skip ? ` (without ${skip})` : ''}...`);
 
-  for (const [fields, options] of Job.schema.indexes()) {
+  for (const [fields, options] of wanted) {
     const name = options.name ?? Object.entries(fields).map(([key, dir]) => `${key}_${dir}`).join('_');
     const started = performance.now();
     await collection.createIndex(fields, options);

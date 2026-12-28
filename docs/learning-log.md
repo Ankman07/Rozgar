@@ -471,3 +471,38 @@ The `check:deploy` script existed and worked, but nothing ran it: a check that d
 
 **Interview question:** A single-page app host rewrites every path to `index.html`. What goes wrong, and how do you narrow it?
 **Answer:** Missing images, scripts and `robots.txt` come back as HTML with status 200, which hides broken links and confuses crawlers. Serve real files first and rewrite only paths that look like pages (for example, ones without a dot), then check on a real deployment, because the host's matching rules are not your test runner's.
+
+## Phase L1: Structured location and nearby jobs (2026-12-27)
+
+**What I built**
+- A place is now an official district code (490 is Pune), chosen from State and District lists on the sign-up, job and search forms. The typed text stays as an optional area or landmark.
+- `GET /api/jobs?district=490&nearby=true`: jobs in a district and the ones near it, newest first, from a list of neighbours worked out in advance.
+- The two district files, and the script that builds them from public boundary data.
+- Accounts from before this change are asked for their district once, on the profile page.
+- Benchmark tools for district searches, run on 100,000 seeded jobs on 2026-12-28 ([docs/metrics.md](metrics.md)).
+
+**Why it was needed**
+"Pune", "pune city" and "Poona" are one place to a person and three to an exact match, and no text can say what is near it. Finding work within reach is the point of the app.
+
+**How it works**
+`districtCode` is a number, so a search is an equality. "Nearby" turns one code into a short list before the query is built, and MongoDB gets `{ $in: [...] }` on an ordinary compound index. No distance is computed and no coordinates are stored. The records are [052](design/decisions/052-district-codes-instead-of-free-text.md) (codes), [053](design/decisions/053-precomputed-neighbours-instead-of-geonear.md) (neighbours) and [054](design/decisions/054-expand-then-contract-for-shared-fields.md) (changing a field two apps share).
+
+**The bug worth remembering**
+The cache key is built from a fixed list of parameters, so that junk in the URL cannot fill the cache. A new parameter that is not on the list is silently left out of the key. Before the fix, a search for a second district came back as a `HIT` with the first district's jobs. The test for it was written first and failed: `MISS, HIT, HIT` where all three had to be `MISS`. The query and the key now share one function, `resolveDistrict`, so they cannot disagree.
+
+**What the measurements showed**
+- The list of districts read 20 documents where a search by distance read more than 11,000, for the same answer. Record 053 stands.
+- The index helped most where I was not looking. Page 1 of a busy area was already fast without it (3 ms), because 20 matches turn up quickly among the newest jobs. The slow parts were the `total` that every search returns (481 ms, now 12.5 ms) and districts with few or no jobs, where MongoDB read up to all 90,068 open jobs before giving up. Testing only popular searches would have made the index look pointless.
+- An index is not used just because it matches a filter. With a keyword or a skill as well, MongoDB picks the text or skills index and checks the district afterwards.
+
+**Mistakes and what they taught**
+- I blamed a test timeout on running the build at the same time. It happened again with nothing else running. Measured on the old code, that test ("lazy routes" in `Routers.test.jsx`) already took about 4.6 of its 5 seconds in a full run. The cause: it imported the router, and every page the router needs at once, inside the test, so loading code counted against the test's time limit. A normal import at the top of the file fixed it, with the same checks and the same limit. A first explanation is a guess until it is tested.
+- On the contractor sign-up form the area came before the district it lies in. All tests passed. It took a look at the page in a browser to see it.
+- jsdom could not show whether loading the district list again works after a failure, because browsers may remember a failed `import()`. In a real Chromium the second request went out and the list appeared. Other browsers were not checked.
+
+**What is left**
+- The second half of record 054: require the district, and remove `?location=`, `locationKey` and its index.
+- There is no form to edit a job, so an old job cannot get a district from the website.
+
+**Interview question:** The API and the frontend are deployed separately, and you have to replace a field that both use. How do you do it without breaking anyone?
+**Answer:** Expand, then contract. First release an API that accepts both the old and the new field and requires neither. Then release the frontend that sends the new one. When nothing uses the old field any more, and you have checked that rather than assumed it, remove it in a later release. Each step works together with the version before it, so the order of deployment and open browser tabs cannot break anything, and each step can be rolled back.

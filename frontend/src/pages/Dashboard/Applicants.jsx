@@ -2,11 +2,15 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import Button from '../../components/Button';
 import { applications, contractorJobs } from '../../services/api';
+import { placeName } from '../../utils/helpers/districts';
+import { useDistricts } from '../../utils/hooks/useDistricts';
 import styles from './dashboard.module.css';
 
 // Contractor "Application Management" section: each of the logged-in contractor's jobs with its applicants.
 const Applicants = () => {
   const { user } = useAuth();
+  const { index: districts } = useDistricts();
+  const placeOf = (laborer) => placeName(districts, laborer?.districtCode, laborer?.currentLocation);
   const [groups, setGroups] = useState([]); // [{ job, applicants }]
   const [totalJobs, setTotalJobs] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -68,7 +72,7 @@ const Applicants = () => {
                     <span>
                       <strong>{applicant.laborer?.name ?? 'Laborer no longer available'}</strong>
                       {applicant.laborer?.skills && ` - ${applicant.laborer.skills}`}
-                      {applicant.laborer?.currentLocation && ` (${applicant.laborer.currentLocation})`}
+                      {placeOf(applicant.laborer) && ` (${placeOf(applicant.laborer)})`}
                       {` [${applicant.status}]`}
                     </span>
                     <span className={styles.actions}>

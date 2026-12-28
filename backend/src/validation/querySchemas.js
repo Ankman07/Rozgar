@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { optional } from './fields.js';
+import { DISTRICT_MESSAGE, isDistrictCode } from '../utils/districts.js';
 import { MAX_SKILL_LENGTH } from '../utils/jobFields.js';
 import { MAX_FILTER_SKILLS, MAX_QUERY_LENGTH, SORTS } from '../utils/jobQuery.js';
 import { DEFAULT_LIMIT, MAX_LIMIT, MAX_PAGE } from '../utils/paginate.js';
@@ -36,6 +37,10 @@ const skillFilter = optional(
 
 const searchFields = z.object({
   q: optional(z.string().trim().max(MAX_QUERY_LENGTH, `q can be at most ${MAX_QUERY_LENGTH} characters`)),
+  // ?district=490 is one district; adding &nearby=true includes its neighbours.
+  district: optional(z.coerce.number({ error: DISTRICT_MESSAGE }).refine(isDistrictCode, DISTRICT_MESSAGE)),
+  nearby: optional(z.enum(['true', 'false'], { error: 'nearby must be "true" or "false"' }).transform((value) => value === 'true')),
+  // The old free-text place. Kept so shared links still work; the "contract" release removes it.
   location: optional(z.string().trim().max(100, 'location can be at most 100 characters')),
   skill: skillFilter,
   minPay: money('minPay'),
@@ -52,6 +57,7 @@ const withCrossChecks = (schema) =>
     const problem = (path, message) => ctx.addIssue({ code: 'custom', path: [path], message });
     if (params.sort === 'relevance' && !params.q) problem('sort', 'sort=relevance needs a keyword (q)');
     if (params.sort === 'payHigh' && !params.period) problem('sort', 'sort=payHigh needs a period');
+    if (params.nearby && params.district === undefined) problem('nearby', 'Choose a district first, then include the districts near it');
     for (const name of ['minPay', 'maxPay']) {
       if (params[name] !== undefined && !params.period) problem(name, `${name} needs a period, because day and month pay cannot be compared`);
     }

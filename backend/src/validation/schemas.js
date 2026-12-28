@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   aadhaarSchema,
+  districtCodeSchema,
   emailSchema,
   hasAtLeastOneField,
   optional,
@@ -14,6 +15,10 @@ import { MAX_SKILL_LENGTH, MAX_SKILLS, normalizeSkills } from '../utils/jobField
 
 // One schema per request body. Fields that are not listed are dropped, so a handler only ever sees
 // what it expects. Each schema runs before the handler (see middleware/validate.js).
+//
+// districtCode is optional everywhere in this release, although today's forms always send it. The website and the
+// API are deployed separately, so for a while an old form may talk to this API. A later release requires it
+// (docs/design/decisions/054-expand-then-contract-for-shared-fields.md).
 
 const laborerFields = z.object({
   name: requiredText('Name', 100),
@@ -23,8 +28,17 @@ const laborerFields = z.object({
   aadhaar: optional(aadhaarSchema),
   education: optional(z.enum(['primary', 'secondary', 'higher', 'graduate', 'postgraduate'], { error: 'Choose a valid education level' })),
   skills: optional(text(300)),
-  currentLocation: requiredText('Current location', 100),
+  districtCode: optional(districtCodeSchema),
+  currentLocation: optional(text(100)), // an area or landmark, for display
   language: optional(text(50)),
+});
+
+// A laborer needs a place: the district, or the free text that older forms send. This rule involves two fields, so
+// it is a refinement, and it is added to the registration schema only. Putting it on laborerFields would break
+// laborerUpdateSchema below: zod refuses to call .partial() on an object schema that has a refinement.
+const laborerProfile = laborerFields.refine((profile) => profile.districtCode !== undefined || Boolean(profile.currentLocation), {
+  error: 'Choose your district',
+  path: ['districtCode'],
 });
 
 const contractorFields = z.object({
@@ -33,6 +47,7 @@ const contractorFields = z.object({
   contactDetails: requiredText('Contact details', 200),
   pan: optional(panSchema),
   jobPosting: optional(text(300)),
+  districtCode: optional(districtCodeSchema),
   operationalLocation: optional(text(100)),
 });
 
@@ -63,6 +78,7 @@ const jobFields = z.object({
   description: requiredText('Description', 2000),
   skills: optional(skillsSchema),
   pay: optional(paySchema),
+  districtCode: optional(districtCodeSchema),
   location: optional(text(100)),
 });
 
@@ -77,7 +93,7 @@ const credentials = { email: emailSchema, password: passwordSchema, turnstileTok
 export const registerSchema = z.discriminatedUnion(
   'role',
   [
-    z.object({ ...credentials, role: z.literal('laborer'), profile: laborerFields.transform(toAadhaarLast4) }),
+    z.object({ ...credentials, role: z.literal('laborer'), profile: laborerProfile.transform(toAadhaarLast4) }),
     z.object({ ...credentials, role: z.literal('contractor'), profile: contractorFields }),
   ],
   { error: 'Role must be "laborer" or "contractor"' }

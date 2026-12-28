@@ -545,3 +545,87 @@ A cached list view costs 3 commands (the general limit, the cache version, the e
 - **SIGTERM (a real one, on Linux in a container; Windows cannot deliver SIGTERM to a Node handler):** a request that took about 5 seconds to upload was in flight; SIGTERM arrived 2 seconds in. The request completed with its normal JSON answer after 5.36 s, a new connection 1 second after the signal was refused, the log showed `shutdown complete`, and the container exited with code 0. (The answer was a 503 `captcha_unavailable` because the fake Turnstile secret was rejected by Cloudflare: the test sent one fake secret to Cloudflare's public endpoint, no real credential.) The forced 10-second exit was tested only with fake timers.
 
 Not measured: anything on the real platforms, the cold start, load times on a phone, and the behavior of the Upstash quota at its limit.
+
+## Phase L1: districts
+
+### Setup
+
+Measured on 2026-12-28 on the Phase 4 machine, with the same versions of MongoDB (7.0.45), Redis (7.4.12) and Node (22.15.1). The database was new: a separate MongoDB container on port 27018, seeded once with 200 contractors and 100,000 jobs (90,068 open, 9,932 closed, as in Phase 4), every job with a district.
+
+**The computer was not quiet.** It ran on battery, with about 1 to 2 GB of memory free and a browser open. Plans, keys examined and documents examined do not depend on that. Milliseconds do, so read them as rough, and do not compare the load numbers with Phase 5, which were taken on another day under other conditions.
+
+### Search by district, before and after the index
+
+"Before" has every other index, so the difference is this index and nothing else. Median of 5 runs, 20 results per page. 490 is Pune, a typical district; 79 is New Delhi, which has the most neighbours. Plans are shortened: `LIMIT` and the text search's inner stages are left out.
+
+| query | before: plan (index) | before: docs examined | before: ms | after: plan (index) | after: docs examined | after: ms |
+| --- | --- | --- | --- | --- | --- | --- |
+| one district (490) | FETCH > IXSCAN (jobs_status_created) | 862 | 11 | FETCH > IXSCAN (jobs_status_district_created) | 20 | 1 |
+| nearby, typical (490, 6 codes) | FETCH > IXSCAN (jobs_status_created) | 187 | 3 | FETCH > SORT_MERGE > IXSCAN x6 (jobs_status_district_created) | 20 | 1 |
+| nearby, worst case (79, 23 codes) | FETCH > IXSCAN (jobs_status_created) | 190 | 3 | FETCH > SORT_MERGE > IXSCAN x23 (jobs_status_district_created) | 20 | 2 |
+| worst case, page 100 | SKIP > FETCH > IXSCAN (jobs_status_created) | 18895 | 222 | FETCH > SKIP > SORT_MERGE > IXSCAN x23 (jobs_status_district_created) | 20 | 55 |
+| worst case + skill | FETCH > IXSCAN (jobs_status_skills_created) | 188 | 2 | the same plan | 188 | 4 |
+| worst case + keyword | SORT > FETCH > TEXT_MATCH > IXSCAN (jobs_text) | 4826 | 23 | the same plan | 4826 | 21 |
+
+| count | total | before: ms | after: ms |
+| --- | --- | --- | --- |
+| nearby, worst case (79, 23 codes) | 9645 | 480.7 | 12.5 |
+
+The other queries of Phase 4 were run again in both states. They kept their plans and examined the same number of documents as in Phase 4.
+
+Reading it honestly:
+
+- **On page 1 of a busy area the index saves little time.** Many jobs match, so walking the newest jobs found 20 matches after 190 documents, in 3 ms.
+- **The count is where every search gains.** Each request also returns `total`. Without the index MongoDB opens all 90,068 open jobs to count, because no index holds the district. With it, it counts index entries (9,652 keys) and opens no document.
+- **A quiet district is the case that needs it.** Checked once, by hand, with `hint()`: for a district with no jobs, walking the newest jobs reads all 90,068 (281 ms) and the district index reads nothing (0 ms). For the quietest district that has jobs (52 of them) it was 26,926 documents (84 ms) against 20 (0 ms). The seed puts jobs in only 185 of the 774 districts. Real data will have quiet districts too, so this is not a rare case.
+- **The index does nothing for a district with a keyword or a skill.** MongoDB uses the text index or the skills index and filters by district afterwards.
+- **Deep pages lose time to choosing a plan.** Page 100 took 55 ms as the API runs it and 6 ms with `hint()`, on the same plan and the same 2,022 keys. Phase 4 found the same thing on the unfiltered list.
+
+The district index took 378 ms to build and is 2.68 MB. All Job indexes together are 39.2 MB, against 49.2 MB of data. What it adds to each write was not measured.
+
+### Nearby as a list, or as a distance search
+
+This tests decision [053](design/decisions/053-precomputed-neighbours-instead-of-geonear.md): open jobs near New Delhi, newest first, first page. All three ways matched the same 9,645 jobs and returned the same first page, so they answer the same question.
+
+| way | index | docs examined | in-memory sort | median ms |
+| --- | --- | --- | --- | --- |
+| list of districts with `$in` (what the API does) | `{status, districtCode, createdAt, _id}` | 20 | no | 1 |
+| `$geoWithin` | `{status, point: 2dsphere}` | 11596 | yes | 57 |
+| `$geoNear` | `{status, point: 2dsphere}` | 11499 | yes | 88 |
+| `$geoNear` | `{point: 2dsphere}` | 23523 | yes | 88 |
+
+Both distance searches have to read and sort every match to find the newest 20. The list can stop after 20, because each district's jobs are already in date order. Two limits: the distance searches returned whole jobs while the list returned only the fields the API sends, and every job in a district had the same point (its centre), which real addresses would not.
+
+### Under load
+
+`GET /api/jobs?district=79&nearby=true`, 50 connections, 3 runs of 10 s, each after a 5 s warm-up, median of the runs. Phase 5 used 30 s runs and a mix of searches; this is one search.
+
+| scenario | req/s | p50 ms | p95 ms | p99 ms | errors | hit ratio |
+| --- | --- | --- | --- | --- | --- | --- |
+| no cache (every request reaches MongoDB) | 1111 | 44.6 | 53.4 | 61.2 | 0 | n/a |
+| cache on, warm | 1619 | 30.1 | 37.1 | 45.0 | 0 | 100% |
+
+The runs (req/s): no cache 1366, 1070, 1111; cache 1680, 1611, 1619. The slowest cached run beat the fastest uncached one, so the cache helps, but the uncached runs differ by 28%, so "about 1.5 times" is as exact as this gets. One request alone took 23.7 ms as a miss and 8.5 ms as a hit (median of 5; all 5 were confirmed as `MISS` and `HIT`).
+
+**How measured:** `createJobIndexes.js` with and without `SKIP_INDEX`, `explainJobs.js` (with `EXPERIMENTS=true` for the second run) and `benchmarks/jobsList.js`; the commands are in `backend/src/scripts/README.md`. The quiet-district check and the reason for the slow count came from single `explain()` calls in `mongosh`, not from a script.
+
+Not measured: the load without the district index, several searches at once on district data, a district search while jobs are being written, and any other machine.
+
+### Counts
+
+| | |
+| --- | --- |
+| Districts | 774, in 36 states and union territories |
+| Districts near a district | median 6, most 22 (New Delhi), none for the Nicobars and Lakshadweep |
+| Size of the data files | backend 66.9 KB (read once at start-up), frontend 38.1 KB |
+| Frontend: the district list as its own chunk | 29.32 kB, 7.18 kB gzipped, loaded only when a page needs it |
+| Frontend: main script | 242.10 kB, 80.63 kB gzipped (238.48 and 79.21 before this phase) |
+| Query parameters on `GET /api/jobs` | 11 (`district` and `nearby` are new) |
+| Indexes declared in the Job model | 7 (8 in the collection with `_id`) |
+| Tests | backend 741, of which 6 need a real Redis and are skipped by default (685 before); frontend 216 (178 before). The 6 were also run against a local Redis 7.4.12 and passed |
+
+**How counted:** the districts from `backend/src/data/districts.json`; the sizes from `npm run build` and the files on disk; the tests from the `Tests` line of `npm test` in both folders before and after.
+
+### The seeded data is still the same
+
+The numbers in Phase 4 and 5 can only be compared with new ones if the data did not change. The generator from the last commit and the new one were run side by side, without a database, with the same contractor ids and the same clock: **200 contractors and 100,000 jobs, 0 differences** apart from the added `districtCode`. In that run 61.1% of the Pune jobs and 58.7% of the Delhi jobs were in the city's own district (the target is 60%), and the jobs were spread over 185 districts. A test repeats the comparison for the first 1,000 jobs against a fingerprint of the old generator's output.

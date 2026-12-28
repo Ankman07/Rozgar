@@ -23,7 +23,7 @@ const profileOwner = requireOwner(profileFromId);
 
 export const laborerRouter = crudRouter(Laborer, {
   disable: ['create'],
-  writable: { update: ['name', 'age', 'gender', 'contact', 'aadhaarLast4', 'education', 'skills', 'currentLocation', 'language'] },
+  writable: { update: ['name', 'age', 'gender', 'contact', 'aadhaarLast4', 'education', 'skills', 'districtCode', 'currentLocation', 'language'] },
   guards: {
     list: [requireAuth, requireRole('admin')],
     getOne: [requireAuth, ownerOrAdmin],
@@ -34,7 +34,7 @@ export const laborerRouter = crudRouter(Laborer, {
 
 export const contractorRouter = crudRouter(Contractor, {
   disable: ['create'],
-  writable: { update: ['companyName', 'businessType', 'contactDetails', 'pan', 'jobPosting', 'operationalLocation'] },
+  writable: { update: ['companyName', 'businessType', 'contactDetails', 'pan', 'jobPosting', 'districtCode', 'operationalLocation'] },
   guards: {
     list: [requireAuth, requireRole('admin')],
     getOne: [requireAuth, ownerOrAdmin],
@@ -47,8 +47,8 @@ export const contractorRouter = crudRouter(Contractor, {
 export const jobRouter = crudRouter(Job, {
   populate: { path: 'postedBy', select: CONTRACTOR_PUBLIC_FIELDS },
   writable: {
-    create: ['title', 'description', 'skills', 'pay', 'location'],
-    update: ['title', 'description', 'skills', 'pay', 'location', 'status'],
+    create: ['title', 'description', 'skills', 'pay', 'districtCode', 'location'],
+    update: ['title', 'description', 'skills', 'pay', 'districtCode', 'location', 'status'],
   },
   // The owner comes from the verified token, never from the body.
   setOnCreate: (req) => ({ postedBy: req.user.profile }),

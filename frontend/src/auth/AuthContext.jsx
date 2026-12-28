@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { auth, setUnauthorizedHandler } from '../services/api';
+import { auth, profiles, setUnauthorizedHandler } from '../services/api';
 import { clearToken, getToken, saveToken } from './session';
 
 // Where each role lands after logging in.
@@ -42,11 +42,25 @@ export const AuthProvider = ({ children }) => {
   );
   const register = useCallback(async (data) => startSession((await auth.register(data)).token), [startSession]);
 
+  // Saves changes to the logged-in user's own profile, then shows them everywhere the profile is used.
+  const { user } = session;
+  const updateProfile = useCallback(
+    async (changes) => {
+      const saved = await profiles.update(user.role, user.profile, changes);
+      // Ignore the answer if the session ended, or became someone else's, while the request was on its way.
+      setSession((current) => (current.user?.id === user.id ? { ...current, profile: { ...current.profile, ...saved } } : current));
+    },
+    [user]
+  );
+
   // Logging out only discards the token on this device. It stays valid until it expires (1 hour);
   // the API has no revocation yet.
   const logout = clearSession;
 
-  const value = useMemo(() => ({ ...session, login, register, logout }), [session, login, register, logout]);
+  const value = useMemo(
+    () => ({ ...session, login, register, updateProfile, logout }),
+    [session, login, register, updateProfile, logout]
+  );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
 

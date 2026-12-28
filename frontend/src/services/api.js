@@ -97,8 +97,13 @@ export const auth = {
   me: () => request('GET', '/auth/me'),
 };
 
+// The laborer or contractor profile behind a login. Only its owner may change it. PATCH sends just the changed fields.
+export const profiles = {
+  update: (role, id, changes) => request('PATCH', `/${role === 'contractor' ? 'contractors' : 'laborers'}/${id}`, changes),
+};
+
 // Jobs: search and get are public; create, update and delete need the right login.
-// search takes q, location, skill (a list), minPay, maxPay, period, sort, page, limit and answers
+// search takes q, district, nearby, location, skill (a list), minPay, maxPay, period, sort, page, limit and answers
 // { data, page, limit, total, totalPages }.
 export const jobs = {
   search: (params, options) => request('GET', `/jobs${toQueryString(params)}`, undefined, options),

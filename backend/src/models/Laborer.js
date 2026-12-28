@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import User from './User.js';
+import { DISTRICT_MESSAGE, isDistrictCode } from '../utils/districts.js';
 
 const laborerSchema = new mongoose.Schema(
   {
@@ -11,7 +12,10 @@ const laborerSchema = new mongoose.Schema(
     aadhaarLast4: { type: String, trim: true, match: [/^\d{4}$/, 'aadhaarLast4 must be exactly 4 digits'] },
     education: { type: String, enum: ['primary', 'secondary', 'higher', 'graduate', 'postgraduate'] },
     skills: { type: String, trim: true }, // comma-separated, e.g. "plumbing, masonry"
-    currentLocation: { type: String, required: [true, 'Current location is required'], trim: true },
+    // Where the laborer is, as an official district code (490 is Pune). Never a GPS position, pincode or address.
+    // The rule that one of these two is present lives in the registration schema (validation/schemas.js).
+    districtCode: { type: Number, validate: { validator: isDistrictCode, message: DISTRICT_MESSAGE } },
+    currentLocation: { type: String, trim: true }, // optional area or landmark, for display only
     language: { type: String, trim: true },
   },
   { timestamps: true } // adds createdAt / updatedAt
