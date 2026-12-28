@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { homeFor, useAuth } from '../../auth/AuthContext';
 import Button from '../../components/Button';
+import DistrictPicker from '../../components/DistrictPicker';
 import Inputs from '../../components/Inputs';
 import TurnstileWidget from '../../components/TurnstileWidget';
 import { AccessLayout } from '../../components/WorkPages';
@@ -33,14 +34,14 @@ const STEP_LABELS = { laborer: ['Account', 'Skills', 'Preferences'], contractor:
 
 // The form fields that go into `profile` in the register request. The names match the API.
 const PROFILE_FIELDS = {
-  laborer: ['name', 'age', 'gender', 'contact', 'aadhaar', 'education', 'skills', 'currentLocation', 'language'],
-  contractor: ['companyName', 'businessType', 'contactDetails', 'pan', 'jobPosting', 'operationalLocation'],
+  laborer: ['name', 'age', 'gender', 'contact', 'aadhaar', 'education', 'skills', 'districtCode', 'currentLocation', 'language'],
+  contractor: ['companyName', 'businessType', 'contactDetails', 'pan', 'jobPosting', 'districtCode', 'operationalLocation'],
 };
 
 // Which step each field is on, so an error from the API can take the user back to it.
 const FIELD_STEP = {
-  laborer: { email: 1, password: 1, name: 1, age: 1, gender: 1, contact: 1, aadhaar: 2, education: 2, skills: 2, currentLocation: 3, language: 3 },
-  contractor: { email: 1, password: 1, companyName: 1, businessType: 1, contactDetails: 1, pan: 1, jobPosting: 2, operationalLocation: 2 },
+  laborer: { email: 1, password: 1, name: 1, age: 1, gender: 1, contact: 1, aadhaar: 2, education: 2, skills: 2, districtCode: 3, currentLocation: 3, language: 3 },
+  contractor: { email: 1, password: 1, companyName: 1, businessType: 1, contactDetails: 1, pan: 1, jobPosting: 2, districtCode: 2, operationalLocation: 2 },
 };
 
 const INITIAL_FORM = {
@@ -53,6 +54,7 @@ const INITIAL_FORM = {
   aadhaar: '',
   education: '',
   skills: '',
+  districtCode: '',
   currentLocation: '',
   language: '',
   companyName: '',
@@ -81,11 +83,11 @@ const Signup = () => {
   // Someone who is already logged in has no reason to see the form.
   if (user) return <Navigate to={homeFor(user.role)} replace />;
 
-  const onChange = (e) => {
-    const { name, value } = e.target;
-    setForm({ ...form, [name]: name === 'pan' ? value.toUpperCase() : value });
-    if (fieldErrors[e.target.name]) setFieldErrors({ ...fieldErrors, [e.target.name]: undefined });
+  const setField = (name, value) => {
+    setForm({ ...form, [name]: value });
+    if (fieldErrors[name]) setFieldErrors({ ...fieldErrors, [name]: undefined });
   };
+  const onChange = ({ target: { name, value } }) => setField(name, name === 'pan' ? value.toUpperCase() : value);
 
   const switchTab = (next) => {
     setTab(next);
@@ -149,6 +151,11 @@ const Signup = () => {
   const field = (label, name, props = {}) => (
     <Inputs label={label} id={name} value={form[name]} onChange={onChange} error={fieldErrors[name]} required {...props} />
   );
+  const districtField = (
+    <DistrictPicker value={form.districtCode} onChange={(code) => setField('districtCode', code)} error={fieldErrors.districtCode} required />
+  );
+  const areaField = (name) =>
+    field('Area or landmark (optional)', name, { type: 'text', required: false, placeholder: 'e.g., Hinjewadi' });
 
   return (
     <AccessLayout signup hiring={tab === 'contractor'}>
@@ -235,7 +242,8 @@ const Signup = () => {
             <section className={styles.section}>
               <h2>Experience and Preferences</h2>
               <div className={styles.grid}>
-                {field('Current Location', 'currentLocation', { type: 'text' })}
+                {districtField}
+                {areaField('currentLocation')}
                 {field('Preferred Language', 'language', { options: LANGUAGES, placeholder: 'Select language' })}
               </div>
             </section>
@@ -261,12 +269,13 @@ const Signup = () => {
             <section className={styles.section}>
               <h2>Job Posting and Location</h2>
               <div className={styles.grid}>
+                {districtField}
+                {areaField('operationalLocation')}
                 {field('Job Posting Requirements', 'jobPosting', {
                   multiline: true,
                   required: false,
                   placeholder: 'Describe your job posting requirements and terms',
                 })}
-                {field('Operational Location', 'operationalLocation', { type: 'text' })}
               </div>
             </section>
           )}

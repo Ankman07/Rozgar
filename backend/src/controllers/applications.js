@@ -3,7 +3,7 @@ import Job from '../models/Job.js';
 import Laborer from '../models/Laborer.js';
 
 // Public laborer fields shown to a contractor reviewing applicants. Contact and Aadhaar stay private.
-const LABORER_PUBLIC_FIELDS = 'name skills currentLocation';
+const LABORER_PUBLIC_FIELDS = 'name skills districtCode currentLocation';
 
 // Bad ids throw a CastError, which the error middleware turns into a 400.
 // Not-found cases are handled here and return 404.
@@ -42,7 +42,7 @@ export const listForLaborer = async (req, res) => {
     .sort({ createdAt: -1 })
     .populate({
       path: 'job',
-      select: 'title location status postedBy',
+      select: 'title districtCode location status postedBy',
       populate: { path: 'postedBy', select: 'companyName' },
     });
   res.json(applications);

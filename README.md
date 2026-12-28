@@ -22,7 +22,7 @@ A MERN app where laborers look for work and contractors post jobs. Contractors p
 - Signed login tokens (JWT), role checks (laborer, contractor, admin) and ownership checks on the API
 - Input validation on every write, and only the last 4 digits of an Aadhaar number are stored
 - Contractor job postings with create, read, update (open/close) and delete, with skills as a list and pay as numbers
-- A public job search (no login): keyword, location, skills, pay range, sort and pages, with the search kept in the URL
+- A public job search (no login): keyword, district and the districts near it, skills, pay range, sort and pages, with the search kept in the URL
 - A Redis cache for the public job list (optional: the API works without Redis) and rate limits on the whole API, with stricter limits on login and registration
 - A Cloudflare Turnstile check (a captcha alternative) on registration and login, verified by the API with Cloudflare before anything else runs
 - Laborers apply once per job; contractors see applicants per job and accept or reject them
@@ -85,6 +85,7 @@ Each one has a short record of the alternatives that were considered and what th
 
 - **Authentication and access control:** JWT in a bearer header with the user loaded on every request, bcrypt, an allowlist of writable fields, role and ownership checks ([008](docs/design/decisions/008-separate-user-collection.md) to [014](docs/design/decisions/014-zod-validation-at-the-boundary.md)).
 - **Search and indexes:** a text index for keywords, exact matches on normalized fields, compound indexes chosen from `explain()` output, offset pagination with an `_id` tiebreaker ([015](docs/design/decisions/015-queryable-job-schema.md) to [019](docs/design/decisions/019-paginated-response-envelope.md)).
+- **Places:** official district codes instead of typed text, neighbours worked out in advance instead of a distance query, and a two-release change for a field both apps use ([052](docs/design/decisions/052-district-codes-instead-of-free-text.md) to [054](docs/design/decisions/054-expand-then-contract-for-shared-fields.md)).
 - **Caching:** cache-aside for the public job list, invalidated by bumping a version number, failing open when Redis is down ([021](docs/design/decisions/021-cache-aside-for-public-job-list.md) to [024](docs/design/decisions/024-single-flight-and-ttl-jitter.md)).
 - **Rate limiting:** four policies on a Redis-backed store; starting values, not measurements ([025](docs/design/decisions/025-rate-limit-policy-and-redis-store.md)).
 - **Captcha:** Cloudflare Turnstile, verified on the server, failing closed ([027](docs/design/decisions/027-turnstile-verified-on-the-server.md) to [031](docs/design/decisions/031-single-use-token-and-widget-reset.md)).
@@ -240,7 +241,7 @@ When a limit is hit the API answers **429** with `{ "error": "...", "retryAfter"
 
 ```bash
 curl -X POST localhost:5000/api/auth/register -H "Content-Type: application/json" \
-  -d '{"email":"ravi@example.com","password":"correct horse","role":"laborer","profile":{"name":"Ravi","currentLocation":"Pune"}}'
+  -d '{"email":"ravi@example.com","password":"correct horse","role":"laborer","profile":{"name":"Ravi","districtCode":490,"currentLocation":"Hinjewadi"}}'
 TOKEN=<the token from the response>
 curl localhost:5000/api/auth/me -H "Authorization: Bearer $TOKEN"
 ```
@@ -252,23 +253,28 @@ curl localhost:5000/api/auth/me -H "Authorization: Bearer $TOKEN"
 | Parameter | Meaning |
 | --- | --- |
 | `q` | Keyword, matched by a text index over title, description and skills (up to 100 characters). Several words match jobs with any of them, best match first; `"arc welding"` in quotes matches the phrase and `welder -arc` leaves out jobs mentioning arc |
-| `location` | Exact match on the normalized location (case and extra spaces ignored). Not a pattern |
+| `district` | An official (LGD) district code, for example `490` for Pune. The codes are in `backend/src/data/districts.json` |
+| `nearby` | `true` also includes the districts near `district` (a shared border, or centres at most 75 km apart). Needs `district` |
+| `location` | The old way to search by place, kept so old links work: an exact match on the typed area (case and extra spaces ignored). Not a pattern. It will be removed ([054](docs/design/decisions/054-expand-then-contract-for-shared-fields.md)) |
 | `skill` | One skill, or repeat it (`skill=welding&skill=masonry`) for jobs that need all of them (up to 5) |
 | `minPay`, `maxPay`, `period` | Pay range for `day` or `month`. A job matches if its range overlaps yours: `minPay` keeps jobs whose top pay is at least that, `maxPay` keeps jobs whose lowest pay is at most that. Both need `period` |
 | `sort` | `newest` (the default, or best match when `q` is given), `relevance` (needs `q`), `payHigh` (needs `period`) |
 | `page`, `limit` | Page number from 1 (default 1) and page size 1 to 50 (default 20) |
 
-Bad input gets a 400 with field details, for example `limit=1000`, `page=0`, a `q` over 100 characters, or `sort=relevance` without `q`. A page past the last one is not an error: it returns an empty `data` and the right `total`.
+Bad input gets a 400 with field details, for example `limit=1000`, `page=0`, a `q` over 100 characters, `sort=relevance` without `q`, a `district` that is not on the list, or `nearby` without `district`. A page past the last one is not an error: it returns an empty `data` and the right `total`.
 
 `GET /api/contractors/:contractorId/jobs` takes the same parameters. Anyone gets that contractor's open jobs; only the contractor who owns the list can add `status=open|closed|all` (the default is `open`).
 
 ```bash
-curl "localhost:5000/api/jobs?q=plumber&location=Pune&sort=relevance"
+curl "localhost:5000/api/jobs?district=490&nearby=true"
+curl "localhost:5000/api/jobs?q=plumber&district=490&sort=relevance"
 curl "localhost:5000/api/jobs?skill=welding&skill=steel%20fixing&minPay=600&period=day&page=2&limit=10"
 curl "localhost:5000/api/contractors/<contractorProfileId>/jobs?status=all" -H "Authorization: Bearer $TOKEN"
 ```
 
-A job has `skills` (a list of lowercase words), `pay` (`{ min, max, period }`, numbers) and `location`, plus a `locationKey` the server sets. Measurements on 100,000 seeded jobs are in [docs/metrics.md](docs/metrics.md).
+A job has `skills` (a list of lowercase words), `pay` (`{ min, max, period }`, numbers), `districtCode` and an optional `location` (an area or landmark, only shown), plus a `locationKey` the server sets. Jobs from before districts existed have no `districtCode`, and a district search does not return them. Measurements on 100,000 seeded jobs are in [docs/metrics.md](docs/metrics.md).
+
+**Where the districts come from:** Local Government Directory (LGD) boundaries republished by [yashveeeeeeer/india-geodata](https://github.com/yashveeeeeeer/india-geodata), declared CC0 there, turned into two small JSON files by `scripts/geo/build_districts.py`. It is a snapshot from about 2023. The script merges the nine Rajasthan districts abolished in December 2024 and drops two records that have no LGD code. Districts created since then may be missing.
 
 ### Who may call what
 
@@ -316,6 +322,7 @@ backend/                 Express + Mongoose REST API
   src/utils/             Password hashing, tokens, writable-field allowlist, job query builder, pagination, script guards
   src/config/            Database connection, Turnstile settings, and the production configuration checks
   src/cache/             The Redis connection, the cache and its keys, and the invalidation hooks
+  src/data/              districts.json: the official districts and which are near each other (generated, never edited by hand)
   src/scripts/           The benchmark scripts (seed, build indexes, explain) and their README
   tests/                 API integration tests (in-memory MongoDB), Redis tests, helpers and setup
   benchmarks/            The load test for the job list and the Turnstile latency script
@@ -323,6 +330,7 @@ frontend/                React + Vite app
   scripts/               check:deploy (fails while vercel.json has a placeholder)
   vercel.json            Deep-link rewrite, security headers, report-only CSP
 scripts/                 smokeTest.js: checks a running API from outside (GET and OPTIONS only)
+  geo/                   build_districts.py: builds the district files (Python, run by hand when the source changes)
 render.yaml              The API service as a Render Blueprint (no secret values)
   src/auth/              Login session (AuthContext) and the one file that touches localStorage
   src/pages/             Home, Login, Signup, Jobs (public search), Dashboard, Notifications, Admin

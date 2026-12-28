@@ -1,6 +1,9 @@
 // Benchmark for GET /api/jobs, to measure what the Redis cache really buys. Run it directly, from backend/:
 //   node benchmarks/jobsList.js
 // Options: --scenarios A,B,C,D   --duration 30   --connections 50   --warmup 5   --runs 3   --no-shapes   --no-login-burst
+//   --path "/api/jobs?district=79&nearby=true"   measure this one search instead of the query mix. A is then every
+//     request answered by the database, B every request answered by the cache, and "each shape alone" a real MISS
+//     (database plus storing the answer) next to a HIT.
 // Environment: TARGET_URL (default http://localhost:5100), BENCH_MONGODB_URI (default rozgar_bench_dev),
 //   REDIS_URL (default redis://localhost:6379), REDIS_CONTAINER (default rozgar-redis), BENCH_OUT_DIR.
 //
@@ -56,7 +59,10 @@ const settings = {
   runs: Number(argValue('runs', 3)),
   shapes: !hasFlag('no-shapes'),
   loginBurst: !hasFlag('no-login-burst'),
+  path: argValue('path', null),
 };
+// The searches to send. SHAPES itself stays as it is, so new runs of the mix compare with the ones in docs/metrics.md.
+const searches = settings.path === null ? SHAPES : [settings.path];
 
 const SCENARIOS = {
   A: { title: 'No cache (API started without REDIS_URL)', redis: false },
@@ -248,12 +254,12 @@ const runScenario = async (name) => {
         await waitForCache(server);
         await bumpVersion(); // every run starts from an empty cache and the same state
       }
-      await runLoad({ duration: settings.warmup, picker: makePicker(1000 + i) }); // warm-up, not measured
+      await runLoad({ duration: settings.warmup, picker: makePicker(1000 + i, searches) }); // warm-up, not measured
 
       writer?.start();
       const stopTimer = config.stopRedisAt ? setTimeout(() => stopRedis().catch(() => {}), config.stopRedisAt * 1000) : null;
       const logBefore = server.log.length;
-      const metrics = await runLoad({ duration: settings.duration, picker: makePicker(2000 + i) });
+      const metrics = await runLoad({ duration: settings.duration, picker: makePicker(2000 + i, searches) });
       if (stopTimer) clearTimeout(stopTimer);
       if (writer) metrics.writes = writer.stop();
       metrics.logLines = server.log.length - logBefore;
@@ -280,7 +286,7 @@ const measureShapes = async () => {
   const rows = [];
   try {
     await waitForCache(server);
-    for (const shape of SHAPES) {
+    for (const shape of searches) {
       const cold = [];
       const warm = [];
       let coldOk = 0;
@@ -344,6 +350,8 @@ const main = async () => {
   if (process.env.REDIS_URL) assertLocalRedisUrl(process.env.REDIS_URL, { scriptName: SCRIPT });
   assertLocalRedisUrl(settings.redisUrl, { scriptName: SCRIPT });
   for (const name of settings.scenarios) if (!SCENARIOS[name]) throw new Error(`Unknown scenario "${name}". Use A, B, C or D.`);
+  // The path is glued to the target address, so anything but a path on this API could end up on another host.
+  if (settings.path !== null && !/^\/api\/jobs(\?|$)/.test(settings.path ?? '')) throw new Error('--path must start with /api/jobs, for example "/api/jobs?district=79&nearby=true".');
 
   mkdirSync(settings.outDir, { recursive: true });
   const environment = {
@@ -353,7 +361,7 @@ const main = async () => {
     node: process.version,
     redis: await redisVersion().catch(() => 'unreachable'),
     settings: { duration: settings.duration, connections: settings.connections, warmup: settings.warmup, runs: settings.runs },
-    queryMix: { shapes: SHAPES.length, topShapeShare: Number(shapeWeights()[0].toFixed(3)), top5Share: Number(shapeWeights().slice(0, 5).reduce((a, b) => a + b, 0).toFixed(3)) },
+    queryMix: settings.path ? { path: settings.path } : { shapes: SHAPES.length, topShapeShare: Number(shapeWeights()[0].toFixed(3)), top5Share: Number(shapeWeights().slice(0, 5).reduce((a, b) => a + b, 0).toFixed(3)) },
   };
   console.log('Environment:', JSON.stringify(environment));
 

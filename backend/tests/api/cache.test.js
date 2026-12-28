@@ -49,6 +49,28 @@ describe('GET /api/jobs › the cache', () => {
     expect(listKeys).toHaveLength(2);
   });
 
+  it('a search in one district is never answered with the cached jobs of another', async () => {
+    const [PUNE, SATARA, PATNA] = [490, 494, 212]; // Satara is next to Pune; Patna is in another state
+    const owner = await makeAccount('contractor');
+    await makeJob(owner.profile, { title: 'In Pune', districtCode: PUNE });
+    await makeJob(owner.profile, { title: 'In Satara', districtCode: SATARA });
+    await makeJob(owner.profile, { title: 'In Patna', districtCode: PATNA });
+    const titles = (response) => response.body.data.map((job) => job.title).sort();
+
+    const pune = await list(`?district=${PUNE}`);
+    const patna = await list(`?district=${PATNA}`); // straight after, so a shared entry would answer with Pune's jobs
+    const nearPune = await list(`?district=${PUNE}&nearby=true`);
+
+    expect([pune, patna, nearPune].map(xcache)).toEqual(['MISS', 'MISS', 'MISS']);
+    expect(titles(pune)).toEqual(['In Pune']);
+    expect(titles(patna)).toEqual(['In Patna']);
+    expect(titles(nearPune)).toEqual(['In Pune', 'In Satara']);
+
+    const again = await list(`?nearby=true&district=${PUNE}`); // the same search, written in another order
+    expect(xcache(again)).toBe('HIT');
+    expect(titles(again)).toEqual(['In Pune', 'In Satara']);
+  });
+
   it('every key starts with rozgar: and the version counter is the only other key', async () => {
     await list('?q=a');
     expect([...redis.store.keys()].every((key) => key.startsWith('rozgar:'))).toBe(true);

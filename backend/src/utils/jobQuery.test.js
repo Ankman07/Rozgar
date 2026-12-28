@@ -42,6 +42,24 @@ test('q: an explicit sort=newest is honoured even with a keyword', () => {
   assert.deepEqual(projection, {});
 });
 
+test('district: one district is an exact match; with nearby it is the district and its neighbours', () => {
+  assert.equal(buildJobQuery({ district: 490 }).filter.districtCode, 490);
+  assert.equal(buildJobQuery({ district: 490, nearby: false }).filter.districtCode, 490);
+  assert.deepEqual(buildJobQuery({ district: 490, nearby: true }).filter.districtCode, { $in: [490, 491, 466, 494, 497, 496] });
+});
+
+test('district: results stay newest first, with or without nearby', () => {
+  assert.deepEqual(buildJobQuery({ district: 490 }).sort, NEWEST);
+  assert.deepEqual(buildJobQuery({ district: 490, nearby: true }).sort, NEWEST);
+});
+
+test('district: anything that is not a district code is ignored, and nearby alone does nothing', () => {
+  for (const params of [{ district: '490' }, { district: 999999 }, { district: { $gt: 0 } }, { district: [490] }, { nearby: true }]) {
+    assert.equal('districtCode' in buildJobQuery(params).filter, false, JSON.stringify(params));
+  }
+  assert.equal(buildJobQuery({ district: 490, nearby: 'true' }).filter.districtCode, 490); // only a real true counts
+});
+
 test('location: an exact match on the normalized key', () => {
   assert.deepEqual(buildJobQuery({ location: '  New   Delhi ' }).filter.locationKey, 'new delhi');
 });

@@ -1,6 +1,9 @@
 import { act, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+// Imported here and not inside a test: loading the router and every page it needs at once can take seconds, and
+// inside a test those seconds count against its time limit. The mocks below still apply (vi.mock runs first).
+import Routers from './Routers';
 
 // The dashboard is loaded on demand. This test makes its code arrive late, by hand, and checks what is on the page
 // in the meantime and after.
@@ -18,18 +21,16 @@ beforeEach(() => {
   auth.state = { user: { role: 'laborer' }, loading: false };
 });
 
-const renderAt = async (path) => {
-  const { default: Routers } = await import('./Routers');
-  return render(
+const renderAt = (path) =>
+  render(
     <MemoryRouter initialEntries={[path]}>
       <Routers />
     </MemoryRouter>
   );
-};
 
 describe('lazy routes', () => {
   it('shows a loading state while the dashboard code is on its way, then the dashboard', async () => {
-    await renderAt('/dashboard');
+    renderAt('/dashboard');
 
     expect(screen.getByRole('status')).toHaveTextContent('Loading...');
     expect(screen.queryByText('DASHBOARD LOADED')).not.toBeInTheDocument();
@@ -43,7 +44,7 @@ describe('lazy routes', () => {
 
   it('does not even start loading a page the user may not open: the role check comes first', async () => {
     auth.state = { user: { role: 'laborer' }, loading: false };
-    await renderAt('/admin'); // a laborer is sent to their dashboard instead
+    renderAt('/admin'); // a laborer is sent to their dashboard instead
     expect(screen.queryByText('ADMIN LOADED')).not.toBeInTheDocument();
   });
 });

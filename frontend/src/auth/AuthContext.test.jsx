@@ -7,10 +7,12 @@ const api = vi.hoisted(() => ({
   me: vi.fn(),
   login: vi.fn(),
   register: vi.fn(),
+  updateProfile: vi.fn(),
   setUnauthorizedHandler: vi.fn(),
 }));
 vi.mock('../services/api', () => ({
   auth: { me: api.me, login: api.login, register: api.register },
+  profiles: { update: api.updateProfile },
   setUnauthorizedHandler: api.setUnauthorizedHandler,
 }));
 
@@ -33,6 +35,7 @@ beforeEach(() => {
   api.me.mockReset();
   api.login.mockReset();
   api.register.mockReset();
+  api.updateProfile.mockReset();
   api.setUnauthorizedHandler.mockReset();
 });
 
@@ -131,6 +134,43 @@ describe('AuthContext', () => {
     });
     expect(screen.getByText('logged out')).toBeInTheDocument();
     expect(window.localStorage.getItem(TOKEN_KEY)).toBeNull();
+  });
+
+  describe('updateProfile', () => {
+    const logIn = async () => {
+      window.localStorage.setItem(TOKEN_KEY, 'good-token');
+      api.me.mockResolvedValue({ user: laborer, profile: { name: 'Ravi', skills: 'masonry' } });
+      renderProvider();
+      await screen.findByText('logged in as ravi@example.com');
+    };
+
+    it('saves the change to the user’s own profile and shows it, keeping the other fields', async () => {
+      await logIn();
+      api.updateProfile.mockResolvedValue({ districtCode: 490 });
+      await act(() => current.updateProfile({ districtCode: 490 }));
+      expect(api.updateProfile).toHaveBeenCalledWith('laborer', 'p1', { districtCode: 490 });
+      expect(current.profile).toEqual({ name: 'Ravi', skills: 'masonry', districtCode: 490 });
+    });
+
+    it('a failed save changes nothing, and the caller gets the error', async () => {
+      await logIn();
+      api.updateProfile.mockRejectedValue(new Error('Please try again'));
+      await act(() => expect(current.updateProfile({ districtCode: 490 })).rejects.toThrow('Please try again'));
+      expect(current.profile).toEqual({ name: 'Ravi', skills: 'masonry' });
+    });
+
+    it('an answer that comes after logging out does not bring the profile back', async () => {
+      await logIn();
+      let answer;
+      api.updateProfile.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+      const saving = current.updateProfile({ districtCode: 490 });
+      act(() => current.logout());
+      await act(async () => {
+        answer({ name: 'Ravi', districtCode: 490 });
+        await saving;
+      });
+      expect(current.profile).toBeNull();
+    });
   });
 
   it('logout discards the token and the session', async () => {

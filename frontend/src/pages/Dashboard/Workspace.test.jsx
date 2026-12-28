@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
+import { loadDistricts } from '../../utils/hooks/useDistricts';
 import Dashboard from './index';
 
 const session = vi.hoisted(() => ({ user: {}, profile: null }));
@@ -24,6 +25,20 @@ it.each([
   expect(screen.queryByRole('button', { name: 'Update Profile' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: action, exact: true }));
   expect(screen.getByRole('heading', { name: destination })).toBeInTheDocument();
+});
+
+it('shows the district in words, and asks for one only when the profile has none', async () => {
+  await loadDistricts();
+  session.user = { role: 'laborer', email: 'me@example.test' };
+  session.profile = { name: 'Fixture Worker', districtCode: 490, currentLocation: 'Hinjewadi' };
+  const { unmount } = render(<MemoryRouter><Dashboard /></MemoryRouter>);
+  expect(screen.getByRole('region', { name: 'Account details' })).toHaveTextContent('Hinjewadi, Pune, Maharashtra');
+  expect(screen.queryByRole('heading', { name: 'Add your district' })).not.toBeInTheDocument();
+  unmount();
+
+  session.profile = { name: 'Fixture Worker', currentLocation: 'Pune' };
+  render(<MemoryRouter><Dashboard /></MemoryRouter>);
+  expect(screen.getByRole('heading', { name: 'Add your district' })).toBeInTheDocument();
 });
 
 it('labels sample data and responds without claiming it enrolled a worker', () => {

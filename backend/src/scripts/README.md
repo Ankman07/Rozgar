@@ -48,7 +48,7 @@ Three scripts measure job search on a large dataset. They are the only runnable 
 | --- | --- | --- |
 | `seedJobs.js` | Inserts 200 contractors and `SEED_JOBS` jobs (default 100,000) with `insertMany`, in batches of 5,000, from a fixed random seed. Refuses unless the `jobs` and `contractors` collections are empty. Deletes and overwrites nothing. | yes |
 | `createJobIndexes.js` | Builds the Job indexes from the model, one at a time, and prints how long each took and how big it is. With `LANGUAGE_TEST=true` it instead runs the text-index language comparison on two scratch collections. | yes |
-| `explainJobs.js` | Runs a fixed list of queries and prints the plan, keys and documents examined, and the median time. With `EXPERIMENTS=true` it also creates temporary `tmp_*` indexes, compares them with `hint()`, and drops them. Without it, it is read-only. | only in experiments mode |
+| `explainJobs.js` | Runs a fixed list of queries and prints the plan, keys and documents examined, and the median time. With `EXPERIMENTS=true` it also creates temporary `tmp_*` indexes, compares them with `hint()`, and drops them, and compares nearby districts with a search by distance on a scratch copy that it removes. Without it, it is read-only. | only in experiments mode |
 
 All three set `MONGOOSE_AUTO_INDEX=false` (read in `src/config/db.js`), so Mongoose does not build the model's indexes behind your back and the collection can be measured with and without them. Production deployments usually disable `autoIndex` and build indexes in a controlled step like this one.
 
@@ -67,6 +67,20 @@ node --env-file=.env src/scripts/explainJobs.js                      # baseline:
 ALLOW_DESTRUCTIVE_SCRIPTS=true node --env-file=.env src/scripts/createJobIndexes.js
 node --env-file=.env src/scripts/explainJobs.js                      # the same queries with the indexes
 ```
+
+To measure one new index fairly, "before" must be the database with every other index, not one with none. `SKIP_INDEX` leaves one out, and running the script again adds it. For the district index (Phase L1), after the seed:
+
+```
+ALLOW_DESTRUCTIVE_SCRIPTS=true SKIP_INDEX=jobs_status_district_created node --env-file=.env src/scripts/createJobIndexes.js
+node --env-file=.env src/scripts/explainJobs.js                      # before
+ALLOW_DESTRUCTIVE_SCRIPTS=true node --env-file=.env src/scripts/createJobIndexes.js
+ALLOW_DESTRUCTIVE_SCRIPTS=true EXPERIMENTS=true node --env-file=.env src/scripts/explainJobs.js   # after, plus the experiments
+node benchmarks/jobsList.js --path "/api/jobs?district=79&nearby=true" --scenarios A,B --no-login-burst
+```
+
+The experiments also compare the list of nearby districts with a search by distance (`$geoNear` and `$geoWithin`). For that they copy the jobs into a scratch collection, `jobs_geo_scratch`, and remove it again. They refuse to start if that collection already exists.
+
+Every seeded job has a `districtCode`: 60 in 100 the main district of its city, the rest a district near it. Districts come from a second random stream, so every other field is the same as in the data the Phase 4 and 5 numbers were measured on. `seedJobs.test.js` checks that. A database seeded before Phase L1 has no districts in it, and the seed will not add to it, so use an empty one.
 
 Run `seedJobs.js` once: it refuses to run again, because the collections are no longer empty. The refusals (wrong database name, `mongodb+srv://`, a remote host, the flag unset, a non-empty collection) all happen before anything is written.
 

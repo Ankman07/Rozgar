@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import Application from './Application.js';
 import { registerCacheInvalidation } from '../cache/invalidate.js';
+import { DISTRICT_MESSAGE, isDistrictCode } from '../utils/districts.js';
 import { MAX_SKILL_LENGTH, MAX_SKILLS, normalizeLocation, normalizeSkills } from '../utils/jobFields.js';
 
 // Pay is numbers, not text, so jobs can be filtered and sorted by it ("at least 600 a day").
@@ -39,8 +40,11 @@ const jobSchema = new mongoose.Schema(
       },
     },
     pay: paySchema,
-    location: { type: String, trim: true }, // kept as typed, for display
-    locationKey: { type: String }, // trimmed lowercase copy of `location`, set automatically, used for filtering
+    // Where the job is, as an official district code (490 is Pune). This is what a place search matches.
+    // Jobs from before it existed do not have one, and a district search does not return them.
+    districtCode: { type: Number, validate: { validator: isDistrictCode, message: DISTRICT_MESSAGE } },
+    location: { type: String, trim: true }, // optional area or landmark, kept as typed, for display
+    locationKey: { type: String }, // trimmed lowercase copy of `location`, set automatically, for old ?location= links
     status: { type: String, enum: ['open', 'closed'], default: 'open' },
     // A reference, not a copy: contractor details are shared by many jobs and change over time.
     // The index makes "all jobs of one contractor" a lookup instead of a collection scan.
@@ -65,7 +69,10 @@ jobSchema.index(
 // _id in the index MongoDB cannot return rows already in that order, and falls back to an in-memory SORT:
 // measured with explain() in docs/metrics.md.
 //
-// Location filter, newest first: GET /api/jobs?location=...
+// District filter, newest first: GET /api/jobs?district=490, and &nearby=true, which asks for a list of districts.
+jobSchema.index({ status: 1, districtCode: 1, createdAt: -1, _id: -1 }, { name: 'jobs_status_district_created' });
+// The old free-text filter, newest first: GET /api/jobs?location=... Remove it together with that parameter
+// (docs/design/decisions/054-expand-then-contract-for-shared-fields.md).
 jobSchema.index({ status: 1, locationKey: 1, createdAt: -1, _id: -1 }, { name: 'jobs_status_location_created' });
 // Skill filter, newest first: GET /api/jobs?skill=... A multikey index, because `skills` is an array.
 jobSchema.index({ status: 1, skills: 1, createdAt: -1, _id: -1 }, { name: 'jobs_status_skills_created' });

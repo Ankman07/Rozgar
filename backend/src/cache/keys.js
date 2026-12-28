@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { MAX_FILTER_SKILLS, MAX_QUERY_LENGTH, resolveSortName } from '../utils/jobQuery.js';
+import { MAX_FILTER_SKILLS, MAX_QUERY_LENGTH, resolveDistrict, resolveSortName } from '../utils/jobQuery.js';
 import { normalizeLocation, normalizeSkill } from '../utils/jobFields.js';
 import { parsePagination } from '../utils/paginate.js';
 
@@ -10,6 +10,9 @@ import { parsePagination } from '../utils/paginate.js';
 //
 // Canonical means: only the parameters the search understands, normalized exactly as the query builder
 // normalizes them, defaults filled in, and the sort resolved to the one that will really be used.
+//
+// A parameter added to buildJobQuery MUST be added here as well. One that is missing raises no error: two
+// different searches just share an entry, and the second person is shown the first person's jobs.
 export const canonicalJobParams = (params = {}) => {
   // Keyword search ignores case and extra spaces, so they are folded here too.
   const q = typeof params.q === 'string' ? params.q.trim().slice(0, MAX_QUERY_LENGTH).replace(/\s+/g, ' ').toLowerCase() : '';
@@ -25,6 +28,11 @@ export const canonicalJobParams = (params = {}) => {
 
   const canonical = { page, limit, sort: resolveSortName({ q, period, sort: params.sort }) };
   if (q) canonical.q = q;
+  const place = resolveDistrict(params);
+  if (place) {
+    canonical.district = place.district;
+    if (place.nearby) canonical.nearby = true;
+  }
   if (location) canonical.location = location;
   if (skills.length > 0) canonical.skill = skills;
   if (period) {
